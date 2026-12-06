@@ -12,11 +12,11 @@ const sampleHealth: HealthResponse = {
   app_version: "0.1.0",
   database_connected: true,
   foreign_keys_enabled: true,
-  openrouter: {
+  gemini: {
     api_key_configured: true,
-    base_url: "https://openrouter.ai/api/v1",
-    default_model: "openai/gpt-4o-mini",
-    task_models: { analysis: "openai/gpt-4o-mini" },
+    provider: "google-gemini",
+    default_model: "gemini-3.5-flash-lite",
+    task_models: { analysis: "gemini-4-hydrogen" },
   },
   capabilities: {
     tesseract_available: false,
@@ -30,31 +30,31 @@ describe("Settings", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders model registry and tests OpenRouter connection", async () => {
+  it("renders model registry and tests Gemini API connection", async () => {
     const user = userEvent.setup();
     vi.spyOn(apiClient, "getModelRegistry").mockResolvedValue({
       api_key_configured: true,
-      base_url: "https://openrouter.ai/api/v1",
-      default_model: "openai/gpt-4o-mini",
+      provider: "google-gemini",
+      default_model: "gemini-3.5-flash-lite",
       timeout_seconds: 60,
       max_retries: 3,
       tasks: [
         {
           task: "analysis",
-          model: "anthropic/claude-3.5-sonnet",
+          model: "gemini-4-hydrogen",
           is_override: true,
-          temperature: 0.1,
+          temperature: 1.0,
         },
       ],
     });
-    vi.spyOn(apiClient, "testOpenRouter").mockResolvedValue({
+    vi.spyOn(apiClient, "testGemini").mockResolvedValue({
       success: true,
-      model_tested: "openai/gpt-4o-mini",
+      model_tested: "gemini-3.5-flash-lite",
       latency_ms: 120,
       prompt_tokens: 5,
       completion_tokens: 5,
       total_tokens: 10,
-      message: "Connected cleanly to OpenRouter using model 'openai/gpt-4o-mini'.",
+      message: "Connected cleanly to Gemini API using model 'gemini-3.5-flash-lite'.",
     });
 
     render(
@@ -63,30 +63,30 @@ describe("Settings", () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText("anthropic/claude-3.5-sonnet")).toBeInTheDocument();
+    expect(await screen.findByText("gemini-4-hydrogen")).toBeInTheDocument();
     expect(screen.getByText("Task Override")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /test openrouter connection/i }));
+    await user.click(screen.getByRole("button", { name: /test gemini connection/i }));
     expect(
-      await screen.findByText(/Connected cleanly to OpenRouter using model/i)
+      await screen.findByText(/Connected cleanly to Gemini API using model/i)
     ).toBeInTheDocument();
   });
 
-  it("shows standardized error banner when OpenRouter test fails", async () => {
+  it("shows standardized error banner when Gemini API test fails", async () => {
     const user = userEvent.setup();
     vi.spyOn(apiClient, "getModelRegistry").mockResolvedValue({
       api_key_configured: false,
-      base_url: "https://openrouter.ai/api/v1",
-      default_model: "openai/gpt-4o-mini",
+      provider: "google-gemini",
+      default_model: "gemini-3.5-flash-lite",
       timeout_seconds: 60,
       max_retries: 3,
       tasks: [],
     });
-    vi.spyOn(apiClient, "testOpenRouter").mockRejectedValue(
+    vi.spyOn(apiClient, "testGemini").mockRejectedValue(
       new ApiClientError(
         {
-          code: "OPENROUTER_NOT_CONFIGURED",
-          message: "OpenRouter API key is not configured on the backend.",
+          code: "GEMINI_NOT_CONFIGURED",
+          message: "Gemini API key is not configured on the backend.",
           retryable: false,
           details: {},
         },
@@ -100,7 +100,7 @@ describe("Settings", () => {
       </MemoryRouter>
     );
 
-    await user.click(await screen.findByRole("button", { name: /test openrouter connection/i }));
-    expect(await screen.findByText(/OPENROUTER_NOT_CONFIGURED/)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: /test gemini connection/i }));
+    expect(await screen.findByText(/GEMINI_NOT_CONFIGURED/)).toBeInTheDocument();
   });
 });

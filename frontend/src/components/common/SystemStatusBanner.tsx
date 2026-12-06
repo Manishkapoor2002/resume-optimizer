@@ -10,8 +10,8 @@ export function SystemStatusBanner({ health }: SystemStatusBannerProps) {
   if (!health) return null;
 
   const warnings: string[] = [];
-  if (!health.openrouter.api_key_configured) {
-    warnings.push("OpenRouter API key is not configured in backend .env (AI features disabled).");
+  if (!health.gemini.api_key_configured) {
+    warnings.push("Gemini API key is not configured in backend .env (AI features disabled).");
   }
   if (!health.capabilities.tesseract_available) {
     warnings.push("Tesseract OCR binary not detected (scanned PDF OCR unavailable).");

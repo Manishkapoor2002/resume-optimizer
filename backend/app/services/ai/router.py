@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, settings
 from app.core.errors import AppError
 from app.db.models.usage import AIUsageLog
-from app.services.ai.client import AICompletionResult, OpenRouterClient
+from app.services.ai.client import AICompletionResult, GeminiClient
 from app.services.ai.model_config import AITask, ModelRegistry
 from app.services.ai.response_parser import validate_model_response
 from app.services.ai.retry_handler import retry_async
@@ -18,7 +18,7 @@ SchemaT = TypeVar("SchemaT", bound=BaseModel)
 
 
 class ConnectionTestSchema(BaseModel):
-    """Expected JSON response for OpenRouter connectivity smoke check."""
+    """Expected JSON response for Gemini connectivity smoke check."""
 
     status: str
 
@@ -30,11 +30,11 @@ class AIRouter:
         self,
         *,
         app_settings: Settings | None = None,
-        client: OpenRouterClient | None = None,
+        client: GeminiClient | None = None,
         registry: ModelRegistry | None = None,
     ) -> None:
         self._settings = app_settings or settings
-        self._client = client or OpenRouterClient(app_settings=self._settings)
+        self._client = client or GeminiClient(app_settings=self._settings)
         self._registry = registry or ModelRegistry(app_settings=self._settings)
 
     async def generate_structured(
@@ -62,8 +62,9 @@ class AIRouter:
                     temperature=task_cfg.temperature,
                     max_tokens=task_cfg.max_tokens,
                     expect_json=True,
+                    response_schema=response_schema,
                 ),
-                max_retries=self._settings.openrouter_max_retries,
+                max_retries=self._settings.gemini_max_retries,
             )
             validated = validate_model_response(result.content, response_schema)
             latency_ms = int((time.perf_counter() - start) * 1000)
@@ -102,8 +103,8 @@ class AIRouter:
         db: AsyncSession | None = None,
         model_override: str | None = None,
     ) -> AICompletionResult:
-        """Perform a lightweight JSON completion to verify OpenRouter credentials & model."""
-        target_model = model_override or self._settings.openrouter_default_model
+        """Perform a lightweight JSON completion to verify Gemini credentials & model."""
+        target_model = model_override or self._settings.gemini_default_model
         start = time.perf_counter()
         try:
             result = await self._client.complete(
@@ -113,6 +114,7 @@ class AIRouter:
                 temperature=0.0,
                 max_tokens=64,
                 expect_json=True,
+                response_schema=ConnectionTestSchema,
             )
             validate_model_response(result.content, ConnectionTestSchema)
             latency_ms = int((time.perf_counter() - start) * 1000)

@@ -8,12 +8,21 @@ from typing import Any, cast
 import structlog
 
 _SECRET_PATTERNS = [
+    re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
     re.compile(r"sk-or-v1-[A-Za-z0-9_-]+"),
     re.compile(r"sk-[A-Za-z0-9_-]{16,}"),
     re.compile(r"(Bearer\s+)[A-Za-z0-9._-]+", re.IGNORECASE),
 ]
 
-_SENSITIVE_KEYS = {"api_key", "openrouter_api_key", "authorization", "token", "secret"}
+_SENSITIVE_KEYS = {
+    "api_key",
+    "gemini_api_key",
+    "x-goog-api-key",
+    "openrouter_api_key",
+    "authorization",
+    "token",
+    "secret",
+}
 
 
 def redact_secrets(value: Any) -> Any:

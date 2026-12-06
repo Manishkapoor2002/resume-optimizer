@@ -23,7 +23,7 @@ from app.schemas.document import (
     SkillCategory,
     SkillsSection,
 )
-from app.services.ai.client import OpenRouterClient
+from app.services.ai.client import GeminiClient
 from app.services.ai.router import AIRouter
 from app.services.resume_markdown import markdown_to_structured, structured_to_markdown
 
@@ -191,28 +191,30 @@ async def test_rewrite_sync_section_regen_restore_and_approval_gate(
     mock_create = AsyncMock(
         side_effect=[
             SimpleNamespace(
-                model="openai/gpt-4o-mini",
-                choices=[
-                    SimpleNamespace(message=SimpleNamespace(content=json.dumps(rewrite_payload)))
-                ],
-                usage=SimpleNamespace(prompt_tokens=200, completion_tokens=180, total_tokens=380),
+                model_version="gemini-4-hydrogen",
+                text=json.dumps(rewrite_payload),
+                parsed=None,
+                usage_metadata=SimpleNamespace(
+                    prompt_token_count=200, candidates_token_count=180, total_token_count=380
+                ),
             ),
             SimpleNamespace(
-                model="openai/gpt-4o-mini",
-                choices=[
-                    SimpleNamespace(message=SimpleNamespace(content=json.dumps(regen_payload)))
-                ],
-                usage=SimpleNamespace(prompt_tokens=100, completion_tokens=60, total_tokens=160),
+                model_version="gemini-4-hydrogen",
+                text=json.dumps(regen_payload),
+                parsed=None,
+                usage_metadata=SimpleNamespace(
+                    prompt_token_count=100, candidates_token_count=60, total_token_count=160
+                ),
             ),
         ]
     )
     mock_sdk = SimpleNamespace(
-        chat=SimpleNamespace(completions=SimpleNamespace(create=mock_create))
+        aio=SimpleNamespace(models=SimpleNamespace(generate_content=mock_create))
     )
-    app_settings = Settings(openrouter_api_key="sk-or-test")
+    app_settings = Settings(gemini_api_key="AIzaSyTestKey")
     mock_router = AIRouter(
         app_settings=app_settings,
-        client=OpenRouterClient(app_settings=app_settings, sdk_client=mock_sdk),  # type: ignore[arg-type]
+        client=GeminiClient(app_settings=app_settings, sdk_client=mock_sdk),  # type: ignore[arg-type]
     )
     transport_app = api_client._transport.app  # type: ignore[attr-defined]
     transport_app.dependency_overrides[get_ai_router] = lambda: mock_router

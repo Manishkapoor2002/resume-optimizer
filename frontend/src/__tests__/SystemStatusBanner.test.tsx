@@ -5,17 +5,17 @@ import { SystemStatusBanner } from "@/components/common/SystemStatusBanner";
 import type { HealthResponse } from "@/types/api";
 
 describe("SystemStatusBanner", () => {
-  it("shows missing capability warnings when OpenRouter or Tesseract is unavailable", () => {
+  it("shows missing capability warnings when Gemini API or Tesseract is unavailable", () => {
     const health: HealthResponse = {
       status: "ok",
       app_name: "Resume Optimizer",
       app_version: "0.1.0",
       database_connected: true,
       foreign_keys_enabled: true,
-      openrouter: {
+      gemini: {
         api_key_configured: false,
-        base_url: "https://openrouter.ai/api/v1",
-        default_model: "openai/gpt-4o-mini",
+        provider: "google-gemini",
+        default_model: "gemini-3.5-flash-lite",
         task_models: {},
       },
       capabilities: {
@@ -31,7 +31,7 @@ describe("SystemStatusBanner", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText(/OpenRouter API key is not configured/i)).toBeInTheDocument();
+    expect(screen.getByText(/Gemini API key is not configured/i)).toBeInTheDocument();
     expect(screen.getByText(/Tesseract OCR binary not detected/i)).toBeInTheDocument();
   });
 });

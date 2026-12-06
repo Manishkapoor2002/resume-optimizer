@@ -45,32 +45,29 @@ class Settings(BaseSettings):
         default_factory=lambda: {".pdf", ".docx", ".txt", ".md"}
     )
 
-    # OpenRouter
-    openrouter_api_key: str = ""
-    openrouter_base_url: str = "https://openrouter.ai/api/v1"
-    openrouter_site_url: str = "http://localhost:5173"
-    openrouter_app_name: str = "Resume Optimizer"
-    openrouter_timeout_seconds: int = 60
-    openrouter_max_retries: int = 3
+    # Google Gemini API (Backend-only)
+    gemini_api_key: str = ""
+    gemini_timeout_seconds: int = 60
+    gemini_max_retries: int = 3
 
-    # OpenRouter Models (task-specific with fallback to default)
-    openrouter_default_model: str = "openai/gpt-4o-mini"
-    openrouter_extraction_model: str = ""
-    openrouter_analysis_model: str = ""
-    openrouter_scoring_model: str = ""
-    openrouter_feedback_model: str = ""
-    openrouter_jd_matching_model: str = ""
-    openrouter_rewrite_model: str = ""
-    openrouter_evaluation_model: str = ""
+    # Gemini Task Models (blank falls back to gemini_default_model)
+    gemini_default_model: str = "gemini-3.5-flash-lite"
+    gemini_extraction_model: str = "gemini-3.5-flash-lite"
+    gemini_jd_matching_model: str = "gemini-3.8-flash"
+    gemini_analysis_model: str = "gemini-4-hydrogen"
+    gemini_scoring_model: str = "gemini-decision-1"
+    gemini_evaluation_model: str = "gemini-4-hydrogen"
+    gemini_feedback_model: str = "gemini-3.8-flash"
+    gemini_rewrite_model: str = "gemini-4-hydrogen"
 
     # AI Generation Parameters
     ai_temperature_extraction: float = 0.0
-    ai_temperature_analysis: float = 0.1
+    ai_temperature_jd_matching: float = 0.2
+    ai_temperature_analysis: float = 1.0
     ai_temperature_scoring: float = 0.0
+    ai_temperature_evaluation: float = 1.0
     ai_temperature_feedback: float = 0.2
-    ai_temperature_jd_matching: float = 0.0
-    ai_temperature_rewrite: float = 0.3
-    ai_temperature_evaluation: float = 0.0
+    ai_temperature_rewrite: float = 1.0
 
     # External Tools
     tesseract_cmd: str = "tesseract"
@@ -100,23 +97,23 @@ class Settings(BaseSettings):
         return v
 
     @property
-    def openrouter_configured(self) -> bool:
-        """Check if OpenRouter API key is configured."""
-        return bool(self.openrouter_api_key and self.openrouter_api_key.strip())
+    def gemini_configured(self) -> bool:
+        """Check if Gemini API key is configured."""
+        return bool(self.gemini_api_key and self.gemini_api_key.strip())
 
     def get_model_for_task(self, task: str) -> str:
-        """Get the model for a specific task, falling back to default."""
+        """Get the configured Gemini model for a specific task, falling back to default."""
         task_models = {
-            "extraction": self.openrouter_extraction_model,
-            "analysis": self.openrouter_analysis_model,
-            "scoring": self.openrouter_scoring_model,
-            "feedback": self.openrouter_feedback_model,
-            "jd_matching": self.openrouter_jd_matching_model,
-            "rewrite": self.openrouter_rewrite_model,
-            "evaluation": self.openrouter_evaluation_model,
+            "extraction": self.gemini_extraction_model,
+            "analysis": self.gemini_analysis_model,
+            "scoring": self.gemini_scoring_model,
+            "feedback": self.gemini_feedback_model,
+            "jd_matching": self.gemini_jd_matching_model,
+            "rewrite": self.gemini_rewrite_model,
+            "evaluation": self.gemini_evaluation_model,
         }
-        model = task_models.get(task, "")
-        return model if model else self.openrouter_default_model
+        model = task_models.get(task, "").strip()
+        return model if model else self.gemini_default_model
 
     def get_temperature_for_task(self, task: str) -> float:
         """Get the temperature for a specific task."""

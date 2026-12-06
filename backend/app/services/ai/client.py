@@ -1,29 +1,23 @@
-"""Centralized async OpenRouter client built on the OpenAI-compatible SDK."""
+"""Centralized async Google Gemini client built on the official google-genai SDK."""
 
 from dataclasses import dataclass
 from typing import Any
 
-from openai import (
-    APIConnectionError,
-    APIStatusError,
-    APITimeoutError,
-    AsyncOpenAI,
-    AuthenticationError,
-    BadRequestError,
-    NotFoundError,
-    PermissionDeniedError,
-    RateLimitError,
-)
+import httpx
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types as genai_types
+from pydantic import BaseModel
 
 from app.core.config import Settings, settings
 from app.core.errors import (
-    OpenRouterAuthError,
-    OpenRouterError,
-    OpenRouterMalformedResponseError,
-    OpenRouterModelUnavailableError,
-    OpenRouterNotConfiguredError,
-    OpenRouterRateLimitError,
-    OpenRouterTimeoutError,
+    GeminiAuthError,
+    GeminiError,
+    GeminiMalformedResponseError,
+    GeminiModelUnavailableError,
+    GeminiNotConfiguredError,
+    GeminiRateLimitError,
+    GeminiTimeoutError,
 )
 from app.core.logging import get_logger
 
@@ -32,7 +26,7 @@ logger = get_logger(__name__)
 
 @dataclass(frozen=True)
 class AICompletionResult:
-    """Normalized completion payload and token telemetry from OpenRouter."""
+    """Normalized completion payload and token telemetry from Gemini."""
 
     content: str
     model: str
@@ -41,30 +35,25 @@ class AICompletionResult:
     total_tokens: int
 
 
-class OpenRouterClient:
-    """Single centralized async client for all OpenRouter requests."""
+class GeminiClient:
+    """Single centralized async client for all Google Gemini API requests."""
 
     def __init__(
         self,
         app_settings: Settings | None = None,
-        sdk_client: AsyncOpenAI | None = None,
+        sdk_client: genai.Client | None = None,
     ) -> None:
         self._settings = app_settings or settings
         self._sdk_client = sdk_client
 
-    def _get_client(self) -> AsyncOpenAI:
-        if not self._settings.openrouter_configured and self._sdk_client is None:
-            raise OpenRouterNotConfiguredError()
+    def _get_client(self) -> genai.Client:
+        if not self._settings.gemini_configured and self._sdk_client is None:
+            raise GeminiNotConfiguredError()
         if self._sdk_client is None:
-            self._sdk_client = AsyncOpenAI(
-                base_url=self._settings.openrouter_base_url,
-                api_key=self._settings.openrouter_api_key,
-                timeout=float(self._settings.openrouter_timeout_seconds),
-                max_retries=0,  # Managed centrally by retry_handler.py
-                default_headers={
-                    "HTTP-Referer": self._settings.openrouter_site_url,
-                    "X-Title": self._settings.openrouter_app_name,
-                },
+            timeout_ms = max(int(self._settings.gemini_timeout_seconds * 1000), 1000)
+            self._sdk_client = genai.Client(
+                api_key=self._settings.gemini_api_key,
+                http_options=genai_types.HttpOptions(timeout=timeout_ms),
             )
         return self._sdk_client
 
@@ -77,99 +66,143 @@ class OpenRouterClient:
         temperature: float = 0.0,
         max_tokens: int = 4096,
         expect_json: bool = True,
+        response_schema: type[BaseModel] | None = None,
     ) -> AICompletionResult:
-        """Send a chat completion request to OpenRouter with fallback and error mapping."""
+        """Send a generation request to Gemini with structured schema and error mapping."""
         client = self._get_client()
-        messages: list[dict[str, str]] = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ]
-
-        kwargs: dict[str, Any] = {
-            "model": model,
-            "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        }
-        if expect_json:
-            kwargs["response_format"] = {"type": "json_object"}
+        config = self._build_config(
+            system_prompt=system_prompt,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            expect_json=expect_json,
+            response_schema=response_schema,
+        )
 
         try:
-            response = await self._call_sdk(client, kwargs, model)
-        except BadRequestError as exc:
-            err_text = str(exc).lower()
-            if expect_json and ("response_format" in err_text or "json_object" in err_text):
+            response = await self._call_sdk(client, model, user_prompt, config)
+        except GeminiModelUnavailableError as exc:
+            if expect_json and response_schema is not None and "schema" in exc.message.lower():
                 logger.info(
-                    "Model rejected response_format=json_object; "
-                    "retrying with prompt-enforced JSON",
+                    "Model rejected strict response_schema; retrying with response_mime_type JSON",
                     model=model,
                 )
-                kwargs.pop("response_format", None)
-                response = await self._call_sdk(client, kwargs, model)
+                fallback_cfg = self._build_config(
+                    system_prompt=system_prompt,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    expect_json=True,
+                    response_schema=None,
+                )
+                response = await self._call_sdk(client, model, user_prompt, fallback_cfg)
             else:
-                raise OpenRouterModelUnavailableError(
-                    model, "Provider rejected request parameters."
-                ) from exc
+                raise
 
-        choices = getattr(response, "choices", None) or []
-        if not choices or not getattr(choices[0], "message", None):
-            raise OpenRouterMalformedResponseError("OpenRouter returned no completion choices.")
-
-        content = choices[0].message.content or ""
-        usage = getattr(response, "usage", None)
-        prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
-        completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
-        total_tokens = int(getattr(usage, "total_tokens", prompt_tokens + completion_tokens) or 0)
+        content = _extract_text_content(response)
+        usage = getattr(response, "usage_metadata", None)
+        prompt_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
+        completion_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
+        total_tokens = int(
+            getattr(usage, "total_token_count", prompt_tokens + completion_tokens) or 0
+        )
 
         return AICompletionResult(
             content=content,
-            model=getattr(response, "model", None) or model,
+            model=str(getattr(response, "model_version", None) or model),
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             total_tokens=total_tokens,
         )
 
+    @staticmethod
+    def _build_config(
+        *,
+        system_prompt: str,
+        temperature: float,
+        max_tokens: int,
+        expect_json: bool,
+        response_schema: type[BaseModel] | None,
+    ) -> genai_types.GenerateContentConfig:
+        kwargs: dict[str, Any] = {
+            "system_instruction": system_prompt,
+            "temperature": temperature,
+            "max_output_tokens": max_tokens,
+        }
+        if expect_json:
+            kwargs["response_mime_type"] = "application/json"
+            if response_schema is not None:
+                kwargs["response_schema"] = response_schema
+        return genai_types.GenerateContentConfig(**kwargs)
+
     async def _call_sdk(
         self,
-        client: AsyncOpenAI,
-        kwargs: dict[str, Any],
+        client: genai.Client,
         model: str,
+        contents: str,
+        config: genai_types.GenerateContentConfig,
     ) -> Any:
-        """Execute SDK call and translate provider exceptions to AppErrors."""
+        """Execute async Gemini generate_content call and map SDK/transport exceptions."""
         try:
-            return await client.chat.completions.create(**kwargs)
-        except (AuthenticationError, PermissionDeniedError) as exc:
-            raise OpenRouterAuthError() from exc
-        except RateLimitError as exc:
-            raise OpenRouterRateLimitError() from exc
-        except NotFoundError as exc:
-            raise OpenRouterModelUnavailableError(model) from exc
-        except APITimeoutError as exc:
-            raise OpenRouterTimeoutError(self._settings.openrouter_timeout_seconds) from exc
-        except APIConnectionError as exc:
-            raise OpenRouterError(
-                code="OPENROUTER_CONNECTION_ERROR",
-                message="Unable to connect to OpenRouter.",
+            return await client.aio.models.generate_content(
+                model=model,
+                contents=contents,
+                config=config,
+            )
+        except genai_errors.ClientError as exc:
+            raise _translate_client_error(exc, model) from exc
+        except genai_errors.ServerError as exc:
+            status_code = getattr(exc, "code", 503) or 503
+            if status_code == 504:
+                raise GeminiTimeoutError(self._settings.gemini_timeout_seconds) from exc
+            raise GeminiError(
+                code="GEMINI_PROVIDER_ERROR",
+                message="Gemini API returned a transient server error.",
+                status_code=503,
+                retryable=True,
+                details={"provider_status": status_code},
+            ) from exc
+        except genai_errors.APIError as exc:
+            raise GeminiError(
+                code="GEMINI_API_ERROR",
+                message="Gemini API request failed unexpectedly.",
+                status_code=502,
+                retryable=True,
+                details={"provider_status": getattr(exc, "code", None)},
+            ) from exc
+        except (TimeoutError, httpx.TimeoutException) as exc:
+            raise GeminiTimeoutError(self._settings.gemini_timeout_seconds) from exc
+        except httpx.HTTPError as exc:
+            raise GeminiError(
+                code="GEMINI_CONNECTION_ERROR",
+                message="Unable to connect to Google Gemini API.",
                 retryable=True,
             ) from exc
-        except BadRequestError:
-            raise
-        except APIStatusError as exc:
-            raise self._translate_status_error(exc, model) from exc
 
-    @staticmethod
-    def _translate_status_error(exc: APIStatusError, model: str) -> OpenRouterError:
-        """Map OpenAI SDK APIStatusError to standardized OpenRouterError."""
-        status_code = getattr(exc, "status_code", 502)
-        if status_code in (401, 403):
-            return OpenRouterAuthError()
-        if status_code == 404:
-            return OpenRouterModelUnavailableError(model)
-        if status_code == 429:
-            return OpenRouterRateLimitError()
-        return OpenRouterError(
-            code="OPENROUTER_PROVIDER_ERROR",
-            message=f"OpenRouter provider returned status {status_code}.",
-            status_code=502,
-            retryable=status_code >= 500,
-        )
+
+def _extract_text_content(response: Any) -> str:
+    text = getattr(response, "text", None)
+    if isinstance(text, str) and text.strip():
+        return text
+    parsed = getattr(response, "parsed", None)
+    if isinstance(parsed, BaseModel):
+        return parsed.model_dump_json()
+    raise GeminiMalformedResponseError("Gemini returned an empty completion payload.")
+
+
+def _translate_client_error(exc: genai_errors.ClientError, model: str) -> GeminiError:
+    status_code = int(getattr(exc, "code", 400) or 400)
+    detail = str(getattr(exc, "message", "") or str(exc))
+    if status_code in (401, 403):
+        return GeminiAuthError()
+    if status_code == 429:
+        return GeminiRateLimitError()
+    if status_code == 404:
+        return GeminiModelUnavailableError(model)
+    if status_code == 400:
+        return GeminiModelUnavailableError(model, f"Provider rejected request: {detail}")
+    return GeminiError(
+        code="GEMINI_CLIENT_ERROR",
+        message="Gemini API rejected the request.",
+        status_code=502,
+        retryable=status_code >= 500,
+        details={"provider_status": status_code},
+    )

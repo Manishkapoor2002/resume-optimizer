@@ -12,7 +12,7 @@ from app.api.v1.routes.analysis import get_ai_router
 from app.core.config import Settings
 from app.db.models import AIUsageLog, ResumeAnalysis
 from app.schemas.document import ContactInfo, ExperienceItem, ParsedResume, SkillsSection
-from app.services.ai.client import OpenRouterClient
+from app.services.ai.client import GeminiClient
 from app.services.ai.router import AIRouter
 from app.services.resume_analyzer import compute_deterministic_signals, mask_parsed_resume_pii
 
@@ -194,18 +194,23 @@ async def test_analysis_api_privacy_gate_pii_masking_and_persistence(
 
     mock_create = AsyncMock(
         return_value=SimpleNamespace(
-            model="openai/gpt-4o-mini",
-            choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(sample_report)))],
-            usage=SimpleNamespace(prompt_tokens=200, completion_tokens=150, total_tokens=350),
+            model_version="gemini-4-hydrogen",
+            text=json.dumps(sample_report),
+            parsed=None,
+            usage_metadata=SimpleNamespace(
+                prompt_token_count=200,
+                candidates_token_count=150,
+                total_token_count=350,
+            ),
         )
     )
     mock_sdk = SimpleNamespace(
-        chat=SimpleNamespace(completions=SimpleNamespace(create=mock_create))
+        aio=SimpleNamespace(models=SimpleNamespace(generate_content=mock_create))
     )
-    app_settings = Settings(openrouter_api_key="sk-or-test")
+    app_settings = Settings(gemini_api_key="AIzaSyTestKey")
     mock_router = AIRouter(
         app_settings=app_settings,
-        client=OpenRouterClient(app_settings=app_settings, sdk_client=mock_sdk),  # type: ignore[arg-type]
+        client=GeminiClient(app_settings=app_settings, sdk_client=mock_sdk),  # type: ignore[arg-type]
     )
     transport_app = api_client._transport.app  # type: ignore[attr-defined]
     transport_app.dependency_overrides[get_ai_router] = lambda: mock_router
@@ -220,10 +225,10 @@ async def test_analysis_api_privacy_gate_pii_masking_and_persistence(
     assert data["is_stale"] is False
     assert data["deterministic_signals"]["total_bullets"] == 2
     assert data["analysis"]["weaknesses"][0]["quote"] == "Worked on API development."
-    assert data["model_used"] == "openai/gpt-4o-mini"
+    assert data["model_used"] == "gemini-4-hydrogen"
 
-    # Confirm PII was masked in the prompt sent to OpenRouter
-    sent_prompt = mock_create.call_args.kwargs["messages"][1]["content"]
+    # Confirm PII was masked in the prompt sent to Gemini API
+    sent_prompt = mock_create.call_args.kwargs["contents"]
     assert "jane.secret@example.com" not in sent_prompt
     assert "555-123-4567" not in sent_prompt
     assert "[EMAIL_REDACTED]" in sent_prompt

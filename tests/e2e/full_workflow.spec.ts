@@ -62,7 +62,7 @@ test("complete 13-step resume optimization workflow end-to-end", async ({ page }
   await page.getByRole("button", { name: /Add Pasted JD/i }).click();
   await expect(page.getByRole("button", { name: /Analyze & Match JD/i })).toBeVisible();
   await page.getByRole("button", { name: /Analyze & Match JD/i }).click();
-  await expect(page.getByText("86/100")).toBeVisible();
+  await expect(page.getByText("86/100", { exact: true })).toBeVisible();
 
   // 9. Generate rewritten resume
   await page.getByRole("button", { name: /Generate Rewritten Resume/i }).click();
@@ -81,7 +81,7 @@ test("complete 13-step resume optimization workflow end-to-end", async ({ page }
   // 11. Select template and generate PDF (verify QA pass)
   await page.getByRole("button", { name: /Modern Technical/i }).click();
   await page.getByRole("button", { name: /Generate PDF/i }).click();
-  await expect(page.getByText(/QA: passed/i)).toBeVisible();
+  await expect(page.getByText("QA: passed", { exact: true })).toBeVisible();
 
   // 12. Re-evaluate final generated PDF and inspect score comparison
   await page.getByRole("button", { name: /Run Final Evaluation/i }).click();

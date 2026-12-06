@@ -27,13 +27,13 @@ export function PrivacyDisclosureModal({
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
           <p>
             Your original resume files and generated PDFs stay stored locally on your machine.
-            Original binary files are never uploaded to OpenRouter.
+            Original binary files are never uploaded to Google Gemini.
           </p>
         </div>
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
             Only extracted resume text required for analysis, scoring, questioning, JD matching,
-            and rewriting is transmitted to OpenRouter.
+            and rewriting is transmitted to the Google Gemini API.
           </li>
           <li>
             Contact PII (email and phone numbers) is masked before external analysis prompts and
