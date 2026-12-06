@@ -183,7 +183,7 @@ async def test_scoring_api_enforces_math_clamping_and_persists_report(
         )
     )
     mock_sdk = SimpleNamespace(
-        aio=SimpleNamespace(models=SimpleNamespace(generate_content=mock_create))
+        aio=SimpleNamespace(interactions=SimpleNamespace(create=mock_create))
     )
     app_settings = Settings(gemini_api_key="AIzaSyTestKey")
     mock_router = AIRouter(

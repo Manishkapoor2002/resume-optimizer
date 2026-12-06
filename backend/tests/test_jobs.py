@@ -211,7 +211,7 @@ async def test_jd_paste_upload_analyze_confirmations_and_delete(
         ]
     )
     mock_sdk = SimpleNamespace(
-        aio=SimpleNamespace(models=SimpleNamespace(generate_content=mock_create))
+        aio=SimpleNamespace(interactions=SimpleNamespace(create=mock_create))
     )
     app_settings = Settings(gemini_api_key="AIzaSyTestKey")
     mock_router = AIRouter(

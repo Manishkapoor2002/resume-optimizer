@@ -99,16 +99,16 @@ async def test_settings_models_and_gemini_test_endpoint(api_client: AsyncClient)
     # Mock AIRouter on FastAPI app
     mock_sdk = SimpleNamespace(
         aio=SimpleNamespace(
-            models=SimpleNamespace(
-                generate_content=AsyncMock(
+            interactions=SimpleNamespace(
+                create=AsyncMock(
                     return_value=SimpleNamespace(
-                        model_version="gemini-3.5-flash-lite",
-                        text='{"status": "ok"}',
-                        parsed=None,
-                        usage_metadata=SimpleNamespace(
-                            prompt_token_count=5,
-                            candidates_token_count=5,
-                            total_token_count=10,
+                        model="gemini-3.5-flash-lite",
+                        status="completed",
+                        output_text='{"status": "ok"}',
+                        usage=SimpleNamespace(
+                            total_input_tokens=5,
+                            total_output_tokens=5,
+                            total_tokens=10,
                         ),
                     )
                 )

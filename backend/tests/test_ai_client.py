@@ -31,21 +31,22 @@ class SampleStructuredOutput(BaseModel):
 
 def _fake_gemini_response(content: str, model: str = "gemini-3.5-flash-lite") -> SimpleNamespace:
     return SimpleNamespace(
-        model_version=model,
-        text=content,
-        parsed=None,
-        usage_metadata=SimpleNamespace(
-            prompt_token_count=15,
-            candidates_token_count=25,
-            total_token_count=40,
+        model=model,
+        status="completed",
+        output_text=content,
+        steps=None,
+        usage=SimpleNamespace(
+            total_input_tokens=15,
+            total_output_tokens=25,
+            total_tokens=40,
         ),
     )
 
 
-def _mock_genai_sdk(generate_mock: AsyncMock) -> SimpleNamespace:
+def _mock_genai_sdk(create_mock: AsyncMock) -> SimpleNamespace:
     return SimpleNamespace(
         aio=SimpleNamespace(
-            models=SimpleNamespace(generate_content=generate_mock),
+            interactions=SimpleNamespace(create=create_mock),
         )
     )
 
@@ -97,10 +98,11 @@ async def test_ai_router_parses_fenced_json_passes_schema_and_logs_usage(
     assert result.total_tokens == 40
 
     call_kwargs = generate_mock.call_args.kwargs
+    assert call_kwargs["api_version"] == "v1beta"
     assert call_kwargs["model"] == "gemini-4-hydrogen"
-    assert call_kwargs["config"].response_mime_type == "application/json"
-    assert call_kwargs["config"].response_schema is SampleStructuredOutput
-    assert call_kwargs["config"].temperature == 1.0
+    assert call_kwargs["response_mime_type"] == "application/json"
+    assert call_kwargs["response_format"] == SampleStructuredOutput.model_json_schema()
+    assert call_kwargs["generation_config"]["temperature"] == 1.0
 
     logs = (await test_db_session.execute(select(AIUsageLog))).scalars().all()
     assert len(logs) == 1
@@ -132,11 +134,11 @@ async def test_response_schema_rejected_falls_back_gracefully() -> None:
     )
 
     assert generate_mock.call_count == 2
-    first_cfg = generate_mock.call_args_list[0].kwargs["config"]
-    second_cfg = generate_mock.call_args_list[1].kwargs["config"]
-    assert first_cfg.response_schema is SampleStructuredOutput
-    assert second_cfg.response_schema is None
-    assert second_cfg.response_mime_type == "application/json"
+    first_call = generate_mock.call_args_list[0].kwargs
+    second_call = generate_mock.call_args_list[1].kwargs
+    assert first_call["response_format"] == SampleStructuredOutput.model_json_schema()
+    assert "response_format" not in second_call
+    assert second_call["response_mime_type"] == "application/json"
     assert "Fallback ok" in result.content
 
 
@@ -246,3 +248,45 @@ def test_task_model_registry_matches_user_gemini_defaults() -> None:
     assert registry.get_task_config(AITask.ANALYSIS).temperature == 1.0
     assert registry.get_task_config(AITask.SCORING).temperature == 0.0
     assert registry.get_task_config(AITask.REWRITE).temperature == 1.0
+
+
+async def test_client_hits_v1beta_interactions_endpoint() -> None:
+    """Verify real genai.Client transport hits POST /v1beta/interactions."""
+    from google import genai
+    from google.genai import types as genai_types
+
+    captured_urls: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        captured_urls.append(str(request.url))
+        return httpx.Response(
+            200,
+            json={
+                "id": "int_1",
+                "model": "gemini-3.8-flash",
+                "status": "completed",
+                "steps": [
+                    {
+                        "type": "model_output",
+                        "content": [{"type": "text", "text": '{"summary": "Ok", "score": 88}'}],
+                    }
+                ],
+                "usage": {"total_input_tokens": 9, "total_output_tokens": 6, "total_tokens": 15},
+            },
+        )
+
+    async_http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    sdk = genai.Client(
+        api_key="AIzaDummyKey123",
+        http_options=genai_types.HttpOptions(api_version="v1beta", httpx_async_client=async_http),
+    )
+    client = GeminiClient(app_settings=Settings(gemini_api_key="AIzaDummyKey123"), sdk_client=sdk)
+    res = await client.complete(
+        model="gemini-3.8-flash",
+        system_prompt="Return JSON",
+        user_prompt="Ping",
+        response_schema=SampleStructuredOutput,
+    )
+    assert captured_urls == ["https://generativelanguage.googleapis.com/v1beta/interactions"]
+    assert res.total_tokens == 15
+    assert '"score": 88' in res.content

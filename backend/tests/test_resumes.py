@@ -310,16 +310,16 @@ async def test_ai_parse_privacy_gate_edit_and_downstream_stale_marking(
     }"""
     mock_sdk = SimpleNamespace(
         aio=SimpleNamespace(
-            models=SimpleNamespace(
-                generate_content=AsyncMock(
+            interactions=SimpleNamespace(
+                create=AsyncMock(
                     return_value=SimpleNamespace(
-                        model_version="gemini-3.5-flash-lite",
-                        text=ai_json,
-                        parsed=None,
-                        usage_metadata=SimpleNamespace(
-                            prompt_token_count=100,
-                            candidates_token_count=80,
-                            total_token_count=180,
+                        model="gemini-3.5-flash-lite",
+                        status="completed",
+                        output_text=ai_json,
+                        usage=SimpleNamespace(
+                            total_input_tokens=100,
+                            total_output_tokens=80,
+                            total_tokens=180,
                         ),
                     )
                 )

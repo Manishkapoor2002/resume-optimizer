@@ -205,7 +205,7 @@ async def test_feedback_qa_skip_enrichment_and_proposal_decisions(
         ]
     )
     mock_sdk = SimpleNamespace(
-        aio=SimpleNamespace(models=SimpleNamespace(generate_content=mock_create))
+        aio=SimpleNamespace(interactions=SimpleNamespace(create=mock_create))
     )
     app_settings = Settings(gemini_api_key="AIzaSyTestKey")
     mock_router = AIRouter(
