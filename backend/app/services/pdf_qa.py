@@ -55,6 +55,7 @@ def inspect_generated_pdf(
         sparse_last, last_fill = _check_sparse_last_page(doc, page_count)
 
         warnings, errors = _classify_findings(
+            page_count=page_count,
             dimensions_ok=dimensions_ok,
             selectable_text=selectable_text,
             recall=recall,
@@ -261,6 +262,7 @@ def _check_sparse_last_page(doc: pymupdf.Document, page_count: int) -> tuple[boo
 
 def _classify_findings(
     *,
+    page_count: int,
     dimensions_ok: bool,
     selectable_text: bool,
     recall: float,
@@ -274,6 +276,11 @@ def _classify_findings(
     last_fill: float,
 ) -> tuple[list[str], list[str]]:
     error_checks: list[tuple[bool, str]] = [
+        (
+            page_count > 1,
+            f"Resume spans {page_count} pages; strict single-page layout requires 1 page. "
+            "Tighten summary, projects, or older bullets in Rewrite.",
+        ),
         (not dimensions_ok, "PDF page dimensions do not match requested page size."),
         (not selectable_text, "Generated PDF has no selectable text."),
         (

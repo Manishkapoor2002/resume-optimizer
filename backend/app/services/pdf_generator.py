@@ -1,7 +1,9 @@
-"""Phase 8 HTML template rendering and WeasyPrint PDF generation."""
+"""Phase 8 HTML template rendering and WeasyPrint single-page PDF generation."""
 
+from dataclasses import dataclass
 from pathlib import Path
 
+import pymupdf
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.core.errors import AppError
@@ -13,13 +15,101 @@ _APP_DIR = Path(__file__).resolve().parents[1]
 TEMPLATES_DIR = _APP_DIR / "templates" / "pdf"
 FONTS_DIR = _APP_DIR / "assets" / "fonts"
 
+
+@dataclass(frozen=True)
+class PDFLayoutTier:
+    """Progressive single-page layout calibration parameters (all body sizes >= 10pt)."""
+
+    name: str
+    margin_letter: str
+    margin_a4: str
+    body_size_pt: float
+    meta_size_pt: float
+    line_height: float
+    name_size_pt: float
+    header_pad_pt: float
+    header_gap_pt: float
+    h2_size_pt: float
+    h2_gap_pt: float
+    section_gap_pt: float
+    entry_gap_pt: float
+    bullet_gap_pt: float
+
+
+_SINGLE_PAGE_TIERS: tuple[PDFLayoutTier, ...] = (
+    PDFLayoutTier(
+        name="standard",
+        margin_letter="0.52in",
+        margin_a4="13mm",
+        body_size_pt=10.5,
+        meta_size_pt=10.0,
+        line_height=1.36,
+        name_size_pt=16.5,
+        header_pad_pt=6.0,
+        header_gap_pt=7.0,
+        h2_size_pt=11.0,
+        h2_gap_pt=4.5,
+        section_gap_pt=8.5,
+        entry_gap_pt=6.5,
+        bullet_gap_pt=2.0,
+    ),
+    PDFLayoutTier(
+        name="calibrated",
+        margin_letter="0.44in",
+        margin_a4="11mm",
+        body_size_pt=10.2,
+        meta_size_pt=10.0,
+        line_height=1.28,
+        name_size_pt=15.5,
+        header_pad_pt=5.0,
+        header_gap_pt=5.5,
+        h2_size_pt=10.6,
+        h2_gap_pt=3.5,
+        section_gap_pt=6.5,
+        entry_gap_pt=4.5,
+        bullet_gap_pt=1.2,
+    ),
+    PDFLayoutTier(
+        name="compact",
+        margin_letter="0.38in",
+        margin_a4="9.5mm",
+        body_size_pt=10.0,
+        meta_size_pt=10.0,
+        line_height=1.20,
+        name_size_pt=14.5,
+        header_pad_pt=4.0,
+        header_gap_pt=4.5,
+        h2_size_pt=10.2,
+        h2_gap_pt=2.5,
+        section_gap_pt=4.8,
+        entry_gap_pt=3.0,
+        bullet_gap_pt=0.6,
+    ),
+    PDFLayoutTier(
+        name="tight",
+        margin_letter="0.32in",
+        margin_a4="8mm",
+        body_size_pt=10.0,
+        meta_size_pt=10.0,
+        line_height=1.14,
+        name_size_pt=13.5,
+        header_pad_pt=3.0,
+        header_gap_pt=3.5,
+        h2_size_pt=10.0,
+        h2_gap_pt=2.0,
+        section_gap_pt=3.5,
+        entry_gap_pt=2.0,
+        bullet_gap_pt=0.2,
+    ),
+)
+
 BUILTIN_TEMPLATES: list[TemplateInfo] = [
     TemplateInfo(
         id="classic_professional",
         name="Classic Professional",
         description=(
-            "Strict single-column ATS layout using standard Calibri/Arial metrics (10.5 pt), "
-            "conventional headings, and crisp horizontal rules."
+            "Single-page, single-column ATS layout using standard Calibri/Arial metrics "
+            "(10-10.5 pt), conventional headings, and crisp horizontal rules."
         ),
         ats_safe_default=True,
         recommended_for="General applications, enterprise ATS portals, finance & consulting",
@@ -28,7 +118,7 @@ BUILTIN_TEMPLATES: list[TemplateInfo] = [
         id="modern_technical",
         name="Modern Technical",
         description=(
-            "Single-column Arial/Calibri hierarchy (10.5 pt) with navy headings, inline contact "
+            "Single-page Arial/Calibri hierarchy (10-10.5 pt) with navy headings, inline contact "
             "header, and strictly linear skills rows."
         ),
         ats_safe_default=True,
@@ -38,8 +128,8 @@ BUILTIN_TEMPLATES: list[TemplateInfo] = [
         id="executive_professional",
         name="Executive Professional",
         description=(
-            "Classic Georgia / Times New Roman editorial serif typography (10.5 pt) with strict "
-            "single-column ATS section structure."
+            "Single-page Georgia / Times New Roman editorial serif typography (10-10.5 pt) with "
+            "strict single-column ATS section structure."
         ),
         ats_safe_default=True,
         recommended_for="Staff/Principal engineers, engineering managers, director & VP roles",
@@ -100,6 +190,7 @@ def render_resume_html(
     ats_mode: bool = True,
     *,
     include_local_font_faces: bool = True,
+    layout_tier: PDFLayoutTier | None = None,
 ) -> str:
     """Render structured ParsedResume JSON into ATS-strict single-column auto-escaped HTML."""
     template_name = f"{template_id}.html"
@@ -111,18 +202,28 @@ def render_resume_html(
         )
 
     normalized_resume = normalize_resume_for_export(resume)
+    tier = layout_tier or _SINGLE_PAGE_TIERS[0]
     template = _jinja_env.get_template(template_name)
     font_faces_css = build_local_font_faces_css() if include_local_font_faces else ""
-    page_margin = "0.58in" if page_size == "letter" else "15mm"
+    page_margin = tier.margin_letter if page_size == "letter" else tier.margin_a4
     return template.render(
         resume=normalized_resume,
         contact_items=format_contact_values(normalized_resume.contact),
         template_id=template_id,
         page_size=page_size,
         page_margin=page_margin,
+        layout=tier,
         ats_mode=ats_mode,
         font_faces_css=font_faces_css,
     )
+
+
+def _count_pdf_pages(pdf_bytes: bytes) -> int:
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")  # type: ignore[no-untyped-call]
+    try:
+        return len(doc)
+    finally:
+        doc.close()  # type: ignore[no-untyped-call]
 
 
 def generate_resume_pdf(
@@ -131,8 +232,10 @@ def generate_resume_pdf(
     template_id: TemplateId = "classic_professional",
     page_size: PageSize = "letter",
     ats_mode: bool = True,
+    *,
+    single_page: bool = True,
 ) -> bytes:
-    """Render an HTML resume template with WeasyPrint, persist PDF to disk, and return bytes."""
+    """Render an HTML resume template with WeasyPrint, fitting a single page when possible."""
     try:
         import weasyprint  # type: ignore[import-untyped]
     except Exception as exc:  # pragma: no cover - defensive runtime check
@@ -142,16 +245,23 @@ def generate_resume_pdf(
             status_code=503,
         ) from exc
 
-    html_content = render_resume_html(
-        resume,
-        template_id=template_id,
-        page_size=page_size,
-        ats_mode=ats_mode,
-        include_local_font_faces=True,
-    )
+    tiers = _SINGLE_PAGE_TIERS if single_page else (_SINGLE_PAGE_TIERS[0],)
+    pdf_bytes = b""
+    for tier in tiers:
+        html_content = render_resume_html(
+            resume,
+            template_id=template_id,
+            page_size=page_size,
+            ats_mode=ats_mode,
+            include_local_font_faces=True,
+            layout_tier=tier,
+        )
+        pdf_bytes = bytes(
+            weasyprint.HTML(string=html_content, base_url=str(TEMPLATES_DIR)).write_pdf()
+        )
+        if _count_pdf_pages(pdf_bytes) <= 1:
+            break
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    pdf_bytes = bytes(
-        weasyprint.HTML(string=html_content, base_url=str(TEMPLATES_DIR)).write_pdf()
-    )
     output_path.write_bytes(pdf_bytes)
     return pdf_bytes

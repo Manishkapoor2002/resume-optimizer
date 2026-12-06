@@ -4,39 +4,28 @@
 body {
   font-family: Georgia, "Times New Roman", "Liberation Serif", serif;
   color: #111827;
-  line-height: 1.42;
 }
 
 .resume-header {
   border-bottom: 1.25pt solid #1E3A5F;
-  padding-bottom: 7pt;
-  margin-bottom: 9pt;
+  padding-bottom: {{ layout.header_pad_pt }}pt;
+  margin-bottom: {{ layout.header_gap_pt }}pt;
 }
 
 .candidate-name {
-  font-size: 18pt;
+  font-size: {{ layout.name_size_pt }}pt;
   font-weight: 700;
   color: #111827;
   letter-spacing: 0.2pt;
 }
 
-.contact-line {
-  margin-top: 3.5pt;
-  font-size: 10pt;
-  color: #374151;
-}
-
 h2 {
-  font-size: 11.5pt;
+  font-size: {{ layout.h2_size_pt }}pt;
   font-weight: 700;
   color: #1E3A5F;
   border-bottom: 0.6pt solid #D1D5DB;
-  padding-bottom: 2pt;
-  margin-bottom: 6pt;
-}
-
-.entry {
-  margin-bottom: 8pt;
+  padding-bottom: 1.5pt;
+  margin-bottom: {{ layout.h2_gap_pt }}pt;
 }
 
 .muted {

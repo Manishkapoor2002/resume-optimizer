@@ -9,36 +9,26 @@ body {
 .resume-header {
   text-align: center;
   border-bottom: 1.5pt solid #111827;
-  padding-bottom: 7pt;
-  margin-bottom: 8pt;
+  padding-bottom: {{ layout.header_pad_pt }}pt;
+  margin-bottom: {{ layout.header_gap_pt }}pt;
 }
 
 .candidate-name {
-  font-size: 17pt;
+  font-size: {{ layout.name_size_pt }}pt;
   font-weight: 700;
   color: #111827;
   letter-spacing: 0.2pt;
 }
 
-.contact-line {
-  margin-top: 3pt;
-  font-size: 10pt;
-  color: #374151;
-}
-
 h2 {
-  font-size: 11pt;
+  font-size: {{ layout.h2_size_pt }}pt;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.4pt;
   color: #111827;
   border-bottom: 0.75pt solid #9CA3AF;
-  padding-bottom: 2pt;
-  margin-bottom: 5pt;
-}
-
-.entry {
-  margin-bottom: 7.5pt;
+  padding-bottom: 1.5pt;
+  margin-bottom: {{ layout.h2_gap_pt }}pt;
 }
 
 .muted {

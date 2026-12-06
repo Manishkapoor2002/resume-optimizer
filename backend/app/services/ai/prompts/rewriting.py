@@ -31,7 +31,11 @@ STRICT WRITING, ATS & FACTUAL RULES:
    `projects`, `education`, `certifications`, `achievements`, `publications`). NEVER invent creative
    or unconventional headings inside `additional_sections` such as "My Career Journey",
    "Core Superpowers", or "Where I've Made an Impact".
-9. Output ONLY valid JSON matching the exact schema below:
+9. Enforce a STRICT SINGLE-PAGE budget: write a concise 2-3 line Professional Summary (<= 45
+   words), keep bullets sharp (<= 22 words per bullet, 2-4 high-impact bullets per recent role and
+   1-2 for older roles), and prioritize the most relevant roles/projects/skills so the complete
+   resume fits comfortably onto ONE page at 10-10.5 pt without overflowing onto page 2.
+10. Output ONLY valid JSON matching the exact schema below:
 
 {
   "structured_json": {
@@ -79,7 +83,7 @@ RULES:
 3. Frame experience/project bullets as Action Verb + Task/Skill + Quantified Result; avoid passive
    phrases such as "Responsible for..." or "Worked on...".
 4. Mirror exact verified terminology and pair spelled-out terms + acronyms once where natural.
-5. Never invent numbers or unverified tools.
+5. Keep phrasing concise for strict single-page resume fit without inventing numbers or tools.
 6. Output ONLY valid JSON:
 {
   "section_data": <updated section value matching the section's schema>,

@@ -22,8 +22,8 @@
       padding: 0;
       color: #111827;
       background: #FFFFFF;
-      font-size: 10.5pt;
-      line-height: 1.4;
+      font-size: {{ layout.body_size_pt }}pt;
+      line-height: {{ layout.line_height }};
       overflow-wrap: break-word;
     }
 
@@ -40,6 +40,13 @@
     .entry {
       break-inside: avoid;
       page-break-inside: avoid;
+      margin-bottom: {{ layout.entry_gap_pt }}pt;
+    }
+
+    .contact-line {
+      margin-top: 2.5pt;
+      font-size: {{ layout.meta_size_pt }}pt;
+      color: #374151;
     }
 
     .contact-line a {
@@ -52,7 +59,7 @@
       display: flex;
       justify-content: space-between;
       align-items: baseline;
-      gap: 12pt;
+      gap: 10pt;
     }
 
     .row-title {
@@ -63,32 +70,32 @@
       flex: 0 0 auto;
       white-space: nowrap;
       color: #374151;
-      font-size: 10pt;
+      font-size: {{ layout.meta_size_pt }}pt;
     }
 
     .bullet-list {
-      margin-top: 3pt;
+      margin-top: 2.5pt;
       padding-left: 0;
       list-style: none;
     }
 
     .bullet-list li {
-      padding-left: 12pt;
-      text-indent: -8pt;
-      margin-bottom: 2.5pt;
+      padding-left: 11pt;
+      text-indent: -7.5pt;
+      margin-bottom: {{ layout.bullet_gap_pt }}pt;
     }
 
     .section {
-      margin-top: 10pt;
+      margin-top: {{ layout.section_gap_pt }}pt;
     }
 
     .skill-row {
-      margin-bottom: 2.5pt;
+      margin-bottom: {{ layout.bullet_gap_pt }}pt;
     }
 
     .tech-line {
-      margin-top: 2.5pt;
-      font-size: 10pt;
+      margin-top: 1.8pt;
+      font-size: {{ layout.meta_size_pt }}pt;
       color: #374151;
     }
 
@@ -137,9 +144,7 @@
     <article class="entry">
       <div class="row-header">
         <div class="row-title">
-          <strong>{{ exp.job_title or "Role" }}</strong>
-          {% if exp.company %} — <span class="company-name">{{ exp.company }}</span>{% endif %}
-          {% if exp.location %}<span class="muted"> ({{ exp.location }})</span>{% endif %}
+          <strong>{{ exp.job_title or "Role" }}</strong>{% if exp.company %} — <span class="company-name">{{ exp.company }}</span>{% endif %}{% if exp.location %}<span class="muted"> ({{ exp.location }})</span>{% endif %}
         </div>
         {% if exp.start_date or exp.end_date or exp.is_current %}
         <div class="row-dates">
@@ -170,9 +175,7 @@
     <article class="entry">
       <div class="row-header">
         <div class="row-title">
-          <strong>{{ proj.name }}</strong>
-          {% if proj.role %} — <span class="muted">{{ proj.role }}</span>{% endif %}
-          {% if proj.url %}<span class="muted"> ({{ proj.url }})</span>{% endif %}
+          <strong>{{ proj.name }}</strong>{% if proj.role %} — <span class="muted">{{ proj.role }}</span>{% endif %}{% if proj.url %}<span class="muted"> ({{ proj.url }})</span>{% endif %}
         </div>
         {% if proj.date_range %}
         <div class="row-dates">{{ proj.date_range }}</div>

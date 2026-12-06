@@ -114,23 +114,25 @@ def _score_formatting_deterministic(
 
     is_pdf = extraction_method in {"pymupdf", "ocr", "pymupdf+ocr"}
     if is_pdf:
-        if 1 <= page_count <= 2:
+        if page_count == 1:
             score += 2
-            notes.append(f"PDF length is {page_count} page(s), within ideal 1-2 page range.")
-        elif page_count == 3:
+            notes.append("PDF length is 1 page, meeting the strict single-page target.")
+        elif page_count == 2:
             score += 1
-            notes.append("PDF length is 3 pages; consider tightening to 1-2 pages.")
+            notes.append("PDF length is 2 pages; tighten content to fit a strict single page.")
         else:
-            notes.append(f"PDF length ({page_count} pages) exceeds standard 1-2 page target.")
+            notes.append(f"PDF length ({page_count} pages) exceeds strict single-page target.")
     else:
-        if 250 <= signals.word_count <= 1100:
+        if 200 <= signals.word_count <= 700:
             score += 2
-            notes.append(f"Word count ({signals.word_count}) fits 1-2 page structural parity.")
-        elif 120 <= signals.word_count < 250 or 1100 < signals.word_count <= 1600:
+            notes.append(f"Word count ({signals.word_count}) fits single-page structural target.")
+        elif 120 <= signals.word_count < 200 or 700 < signals.word_count <= 950:
             score += 1
-            notes.append(f"Word count ({signals.word_count}) is slightly outside 250-1,100 target.")
+            notes.append(
+                f"Word count ({signals.word_count}) may spill past 1 page; target 200-700 words."
+            )
         else:
-            notes.append(f"Word count ({signals.word_count}) is outside 250-1,100 target.")
+            notes.append(f"Word count ({signals.word_count}) is outside 200-700 single-page range.")
 
     if signals.date_format_consistent:
         score += 1

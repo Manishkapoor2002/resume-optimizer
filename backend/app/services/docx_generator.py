@@ -60,11 +60,11 @@ def _configure_page_and_styles(doc: Any, *, font_name: str, page_size: PageSize)
     if page_size == "a4":
         section.page_width = Mm(210)
         section.page_height = Mm(297)
-        margin: Inches | Mm = Mm(15)
+        margin: Inches | Mm = Mm(11.5)
     else:
         section.page_width = Inches(8.5)
         section.page_height = Inches(11.0)
-        margin = Inches(0.6)
+        margin = Inches(0.45)
     section.top_margin = margin
     section.bottom_margin = margin
     section.left_margin = margin
@@ -72,8 +72,9 @@ def _configure_page_and_styles(doc: Any, *, font_name: str, page_size: PageSize)
 
     normal_style = doc.styles["Normal"]
     normal_style.font.name = font_name
-    normal_style.font.size = Pt(10.5)
+    normal_style.font.size = Pt(10.0)
     normal_style.font.color.rgb = _BODY_COLOR
+    normal_style.paragraph_format.line_spacing = 1.12
 
 
 def _add_run(
@@ -102,10 +103,10 @@ def _add_section_heading(
     color: RGBColor,
 ) -> None:
     p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(10)
-    p.paragraph_format.space_after = Pt(3)
+    p.paragraph_format.space_before = Pt(7)
+    p.paragraph_format.space_after = Pt(2)
     p.paragraph_format.keep_with_next = True
-    _add_run(p, title.upper(), font_name=font_name, size_pt=11.0, bold=True, color=color)
+    _add_run(p, title.upper(), font_name=font_name, size_pt=10.5, bold=True, color=color)
 
 
 def _add_bullets(doc: Any, items: list[str], *, font_name: str) -> None:
@@ -115,8 +116,9 @@ def _add_bullets(doc: Any, items: list[str], *, font_name: str) -> None:
             continue
         p = doc.add_paragraph(style="List Bullet")
         p.paragraph_format.space_before = Pt(0)
-        p.paragraph_format.space_after = Pt(2)
-        _add_run(p, text, font_name=font_name, size_pt=10.5)
+        p.paragraph_format.space_after = Pt(1)
+        p.paragraph_format.line_spacing = 1.12
+        _add_run(p, text, font_name=font_name, size_pt=10.0)
 
 
 def _add_header(doc: Any, resume: ParsedResume, *, font_name: str) -> None:

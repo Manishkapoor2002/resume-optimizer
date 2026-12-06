@@ -22,6 +22,7 @@ from app.schemas.document import (
     SkillCategory,
     SkillsSection,
 )
+from app.services.pdf_generator import generate_resume_pdf
 from app.services.pdf_qa import inspect_generated_pdf
 from app.services.resume_markdown import structured_to_markdown
 from app.services.storage import StorageService
@@ -309,4 +310,107 @@ def test_pdf_qa_flags_sparse_overflow_and_missing_text() -> None:
 
     sparse_report, sparse_status = inspect_generated_pdf(sparse_bytes, resume, "letter")
     assert sparse_report.sparse_last_page is True
-    assert sparse_status in {"warn", "failed"}
+    assert sparse_report.page_count == 2
+    assert any("single-page" in err.lower() for err in sparse_report.errors)
+    assert sparse_status == "failed"
+
+
+def test_generate_pdf_adapts_layout_to_fit_single_page(tmp_path: Path) -> None:
+    dense_resume = ParsedResume(
+        contact=ContactInfo(
+            full_name="Morgan Patel",
+            email="morgan.patel@example.com",
+            phone="+1-555-398-4410",
+            location="Austin, TX",
+            linkedin="linkedin.com/in/morganpatel",
+            github="github.com/morganpatel",
+        ),
+        professional_summary=(
+            "Staff distributed systems engineer with 10+ years architecting fault-tolerant "
+            "Python, Go, and Kubernetes infrastructure supporting 150k+ requests per second "
+            "across global cloud regions with strict observability and cost efficiency."
+        ),
+        skills=SkillsSection(
+            categories=[
+                SkillCategory(name="Languages", items=["Python", "Go", "SQL", "TypeScript"]),
+                SkillCategory(
+                    name="Infrastructure",
+                    items=["Kubernetes", "PostgreSQL", "Kafka", "Redis", "Terraform", "gRPC"],
+                ),
+            ]
+        ),
+        experience=[
+            ExperienceItem(
+                id=f"exp-{i}",
+                company=f"CloudScale Systems {i}",
+                job_title="Senior Backend Engineer",
+                start_date=f"20{17 + i}-01",
+                end_date=f"20{18 + i}-12" if i < 4 else None,
+                is_current=(i == 4),
+                location="Remote",
+                responsibilities=[
+                    "Architected asynchronous ingestion pipelines reducing tail latency by 42% "
+                    "across 80M daily production requests and multi-region failover clusters.",
+                    "Automated CI/CD deployment gates and schema checks cutting release "
+                    "rollbacks by 65% across 18 microservices.",
+                    "Optimized PostgreSQL connection pooling and partitioning saving $180k/yr "
+                    "in managed compute overhead.",
+                    "Mentored 6 engineers through architecture reviews, observability rollouts, "
+                    "and incident response improvements.",
+                ],
+                technologies=["Python", "FastAPI", "PostgreSQL", "Kafka", "Kubernetes"],
+            )
+            for i in range(1, 5)
+        ],
+        projects=[
+            ProjectItem(
+                id="proj-1",
+                name="ZeroDowntime Migrator",
+                role="Lead Author",
+                date_range="2024",
+                highlights=[
+                    "Built online table shadow-copy tool transferring 12TB with zero packet loss."
+                ],
+                technologies=["Go", "PostgreSQL"],
+            )
+        ],
+        education=[
+            EducationItem(
+                id="edu-1",
+                institution="University of Texas at Austin",
+                degree="B.S.",
+                field_of_study="Computer Science",
+                start_date="2012",
+                end_date="2016",
+            )
+        ],
+        certifications=[
+            CertificationItem(name="Certified Kubernetes Administrator (CKA)", issuer="CNCF")
+        ],
+    )
+
+    uncalibrated = generate_resume_pdf(
+        dense_resume,
+        tmp_path / "uncalibrated.pdf",
+        template_id="classic_professional",
+        page_size="letter",
+        ats_mode=True,
+        single_page=False,
+    )
+    uncal_report, _ = inspect_generated_pdf(uncalibrated, dense_resume, "letter")
+    assert uncal_report.page_count >= 2
+
+    single_page_pdf = generate_resume_pdf(
+        dense_resume,
+        tmp_path / "single_page.pdf",
+        template_id="classic_professional",
+        page_size="letter",
+        ats_mode=True,
+        single_page=True,
+    )
+    report, status = inspect_generated_pdf(single_page_pdf, dense_resume, "letter")
+    assert report.page_count == 1
+    assert report.clipped_blocks_count == 0
+    assert report.overlapping_blocks_count == 0
+    assert report.word_recall_ratio >= 0.95
+    assert status == "passed"
