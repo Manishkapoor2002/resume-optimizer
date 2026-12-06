@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.routes import (
+    analysis,
     health,
     projects,
     resumes,
@@ -13,4 +14,5 @@ api_router = APIRouter()
 api_router.include_router(health.router)
 api_router.include_router(projects.router)
 api_router.include_router(resumes.router)
+api_router.include_router(analysis.router)
 api_router.include_router(settings.router)
