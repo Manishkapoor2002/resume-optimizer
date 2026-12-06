@@ -1,0 +1,109 @@
+import path from "path";
+import { expect, test } from "@playwright/test";
+
+const sampleResumePath = path.resolve(
+  __dirname,
+  "../../backend/tests/fixtures/sample.txt"
+);
+
+test("complete 13-step resume optimization workflow end-to-end", async ({ page }) => {
+  // 1. Create project and open workspace
+  await page.goto("/");
+  await page.getByRole("button", { name: /New Project/i }).click();
+  await page.locator("#project-title").fill("E2E Full Workflow");
+  await page.locator("#target-role").fill("Staff Python Engineer");
+  await page.getByRole("button", { name: /^Create Project$/i }).click();
+
+  await expect(page.getByRole("heading", { name: "E2E Full Workflow" })).toBeVisible();
+  await page.getByRole("link", { name: /Open Workspace/i }).first().click();
+
+  await expect(page).toHaveURL(/\/projects\/.+/);
+  await expect(page.getByRole("heading", { name: "E2E Full Workflow" })).toBeVisible();
+
+  // 2. Upload resume
+  await page.locator('input[aria-label="Choose resume file"]').setInputFiles(sampleResumePath);
+  await expect(page.getByText(/Resume uploaded and initial text extracted/i)).toBeVisible();
+
+  // 3. Inspect/edit parsed content
+  await page.getByLabel("Full Name").fill("Alex Rivera E2E");
+  await page.getByRole("button", { name: /Save Changes/i }).click();
+  await expect(page.getByText(/Extracted resume edits saved/i)).toBeVisible();
+
+  // 4. Run analysis (triggers Privacy Disclosure Modal on first AI action)
+  await page.getByRole("button", { name: /^Run Analysis$/i }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: /I Understand & Continue/i }).click();
+  await expect(page.getByText(/Quantified Latency Improvement/i)).toBeVisible();
+
+  // 5. Generate critic score
+  await page.getByRole("button", { name: /Generate Critic Score/i }).click();
+  await expect(page.getByText(/ATS Compatibility/i).first()).toBeVisible();
+
+  // 6. Generate & answer feedback questions
+  await page.getByRole("button", { name: /Generate Questions/i }).click();
+  await expect(page.getByText(/How many engineers did you mentor/i)).toBeVisible();
+  await page
+    .getByPlaceholder(/Provide verified details/i)
+    .first()
+    .fill("Mentored 4 backend engineers during the Redis migration.");
+  await page.getByRole("button", { name: /Save & Generate Proposals/i }).click();
+
+  // 7. Approve improvement proposal
+  await expect(page.getByText(/Summary lacks peak traffic metric/i)).toBeVisible();
+  await page.getByRole("button", { name: /^Approve$/i }).first().click();
+  await page.getByRole("button", { name: /Save Proposal Decisions/i }).click();
+
+  // 8. Add optional job description and run matching
+  await page
+    .getByLabel("Job Description Text")
+    .fill(
+      "Looking for Staff Python Engineer skilled in FastAPI, PostgreSQL, Redis, and Kubernetes."
+    );
+  await page.getByRole("button", { name: /Add Pasted JD/i }).click();
+  await expect(page.getByRole("button", { name: /Analyze & Match JD/i })).toBeVisible();
+  await page.getByRole("button", { name: /Analyze & Match JD/i }).click();
+  await expect(page.getByText("86/100")).toBeVisible();
+
+  // 9. Generate rewritten resume
+  await page.getByRole("button", { name: /Generate Rewritten Resume/i }).click();
+  await expect(page.getByText(/Clear senior scale positioning/i)).toBeVisible();
+
+  // 10. Edit Markdown content and approve resume
+  const mdEditor = page.getByLabel("Editable Canonical Markdown");
+  const currentMd = await mdEditor.inputValue();
+  await mdEditor.fill(currentMd.replace("15,000+ req/s", "18,000+ req/s"));
+  await page.getByRole("button", { name: /Save Edits/i }).click();
+  await expect(page.getByText(/Markdown edits synced and saved/i)).toBeVisible();
+
+  await page.getByRole("button", { name: /Approve Resume for PDF Export/i }).click();
+  await expect(page.getByRole("button", { name: /Approved for PDF/i })).toBeVisible();
+
+  // 11. Select template and generate PDF (verify QA pass)
+  await page.getByRole("button", { name: /Modern Technical/i }).click();
+  await page.getByRole("button", { name: /Generate PDF/i }).click();
+  await expect(page.getByText(/QA: passed/i)).toBeVisible();
+
+  // 12. Re-evaluate final generated PDF and inspect score comparison
+  await page.getByRole("button", { name: /Run Final Evaluation/i }).click();
+  await expect(page.getByText(/vs Original/i)).toBeVisible();
+  await expect(page.getByText(/does not guarantee interviews/i)).toBeVisible();
+
+  // 13. Download .pdf and .md outputs, then test project deletion
+  const [pdfDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Download PDF" }).click(),
+  ]);
+  expect(pdfDownload.suggestedFilename()).toContain(".pdf");
+
+  const [mdDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Download .md" }).click(),
+  ]);
+  expect(mdDownload.suggestedFilename()).toContain(".md");
+
+  await page.getByRole("link", { name: /All Projects/i }).click();
+  await expect(page).toHaveURL("/");
+  await page.getByRole("button", { name: "Delete E2E Full Workflow" }).click();
+  await page.getByRole("button", { name: /Delete Permanently/i }).click();
+  await expect(page.getByRole("heading", { name: "E2E Full Workflow" })).toHaveCount(0);
+});
