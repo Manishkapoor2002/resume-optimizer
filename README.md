@@ -143,6 +143,16 @@ npm install
 
 ## 4. How to Run the Application
 
+### Option A — One-Command Launcher (Recommended)
+From the repository root, run the unified executor script (runs Alembic migrations, starts the FastAPI backend, waits for health, and launches Vite):
+
+```bash
+./run.sh
+```
+- Pass `--no-reload`, `--skip-migrate`, `--backend-port <port>`, or `--frontend-port <port>` as needed (`./run.sh --help` for options).
+- Press `Ctrl+C` to cleanly stop both servers.
+
+### Option B — Manual Two-Terminal Launch
 Run the backend API server and the Vite React frontend in two separate terminals from the repository root:
 
 ### Terminal 1 — Start Backend (Port `8000`)
