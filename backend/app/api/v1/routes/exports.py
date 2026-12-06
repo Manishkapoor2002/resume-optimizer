@@ -34,8 +34,11 @@ from app.schemas.export import (
     GeneratedDocumentListResponse,
     GeneratedDocumentResponse,
     GenerateExportRequest,
+    PageSize,
+    TemplateId,
     TemplateListResponse,
 )
+from app.services.docx_generator import generate_resume_docx
 from app.services.locks import project_lock_manager
 from app.services.pdf_generator import generate_resume_pdf, list_templates, render_resume_html
 from app.services.pdf_qa import inspect_generated_pdf
@@ -303,6 +306,7 @@ async def create_export_signed_url(
         pdf_preview_url=f"{base}/pdf?token={token}",
         pdf_download_url=f"{base}/pdf?download=true&token={token}",
         markdown_download_url=f"{base}/markdown?token={token}",
+        docx_download_url=f"{base}/docx?token={token}",
         expires_in_seconds=ttl_seconds,
     )
 
@@ -378,5 +382,78 @@ async def download_version_markdown(
     return Response(
         content=version.markdown_content,
         media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+_DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+@router.get("/projects/{project_id}/exports/{export_id}/docx")
+async def download_exported_docx(
+    project_id: str,
+    export_id: str,
+    request: Request,
+    token: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Download a text-based single-column ATS DOCX corresponding to an exported resume."""
+    await _authorize_export_access(
+        project_id=project_id,
+        export_id=export_id,
+        token=token,
+        request=request,
+        db=db,
+    )
+    record = await _get_export_or_404(project_id, export_id, db)
+    version = await _get_version_or_404(project_id, record.version_id, db)
+    parsed = ParsedResume.model_validate(version.structured_json)
+    template_id: str = record.template_id
+    safe_template: TemplateId = (
+        template_id  # type: ignore[assignment]
+        if template_id in {"classic_professional", "modern_technical", "executive_professional"}
+        else "classic_professional"
+    )
+    page_size: str = record.page_size
+    safe_size: PageSize = (
+        page_size  # type: ignore[assignment]
+        if page_size in {"letter", "a4"}
+        else "letter"
+    )
+    docx_bytes = await asyncio.to_thread(
+        generate_resume_docx,
+        parsed,
+        template_id=safe_template,
+        page_size=safe_size,
+    )
+    filename = f"resume_{record.template_id}_{record.page_size}.docx"
+    return Response(
+        content=docx_bytes,
+        media_type=_DOCX_MEDIA_TYPE,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/projects/{project_id}/exports/versions/{version_id}/docx")
+async def download_version_docx(
+    version_id: str,
+    template_id: TemplateId = Query(default="classic_professional"),
+    page_size: PageSize = Query(default="letter"),
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Download a text-based single-column ATS DOCX directly for a resume version."""
+    version = await _get_version_or_404(project.id, version_id, db)
+    parsed = ParsedResume.model_validate(version.structured_json)
+    docx_bytes = await asyncio.to_thread(
+        generate_resume_docx,
+        parsed,
+        template_id=template_id,
+        page_size=page_size,
+    )
+    filename = f"resume_v{version.version_number}.docx"
+    return Response(
+        content=docx_bytes,
+        media_type=_DOCX_MEDIA_TYPE,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

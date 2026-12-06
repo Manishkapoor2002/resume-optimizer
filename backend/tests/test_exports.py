@@ -1,9 +1,11 @@
 """Tests for Phase 8 Jinja2 HTML preview, WeasyPrint PDF export, PyMuPDF QA, and downloads."""
 
+from io import BytesIO
 from pathlib import Path
 
 import pymupdf  # type: ignore[import-untyped]
 import pytest
+from docx import Document as DocxDocument
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -167,6 +169,14 @@ async def test_templates_preview_escapes_html_and_approval_gate_blocks_draft(
     assert "Jane Doe" in html
     assert "<script>alert(1)</script>" not in html
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+    # Strict single-column ATS checks (Rule 1, Rule 3, Rule 4)
+    assert "<table" not in html.lower()
+    assert "<img" not in html.lower()
+    assert "flex: 1 1 45%" not in html
+    assert "<h2>Skills</h2>" in html
+    assert "<h2>Work Experience</h2>" in html
+    assert "Jan 2022 \u2013 Present" in html
+    assert "font-size: 10.5pt;" in html
 
     draft_gen = await api_client.post(
         f"/api/v1/projects/{project.id}/exports/generate",
@@ -250,6 +260,30 @@ async def test_generate_pdf_qa_across_templates_sizes_and_downloads(
     assert ver_md_resp.status_code == 200
     assert Path(test_storage.get_exports_dir(project.id)).exists()
     assert "# Jane Doe" in ver_md_resp.text
+    assert "## Skills" in ver_md_resp.text
+    assert "## Work Experience" in ver_md_resp.text
+
+    # Verify text-based single-column DOCX export (Rule 5)
+    docx_resp = await api_client.get(
+        f"/api/v1/projects/{project.id}/exports/{target_id}/docx"
+    )
+    assert docx_resp.status_code == 200
+    assert "wordprocessingml.document" in docx_resp.headers["content-type"]
+    docx_doc = DocxDocument(BytesIO(docx_resp.content))
+    assert len(docx_doc.tables) == 0
+    assert docx_doc.sections[0].header.paragraphs[0].text == ""
+    docx_text = "\n".join(p.text for p in docx_doc.paragraphs if p.text.strip())
+    assert "Jane Doe" in docx_text
+    assert "SKILLS" in docx_text
+    assert "WORK EXPERIENCE" in docx_text
+    assert "Jan 2022 \u2013 Present" in docx_text
+
+    ver_docx_resp = await api_client.get(
+        f"/api/v1/projects/{project.id}/exports/versions/{version.id}/docx"
+    )
+    assert ver_docx_resp.status_code == 200
+    ver_docx_doc = DocxDocument(BytesIO(ver_docx_resp.content))
+    assert len(ver_docx_doc.tables) == 0
 
 
 def test_pdf_qa_flags_sparse_overflow_and_missing_text() -> None:

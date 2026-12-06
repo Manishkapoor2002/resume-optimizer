@@ -1,4 +1,4 @@
-"""Deterministic bidirectional sync between ParsedResume JSON and canonical Markdown."""
+"""Deterministic bidirectional sync between ParsedResume JSON and canonical ATS Markdown."""
 
 import re
 
@@ -15,12 +15,19 @@ from app.schemas.document import (
     SkillCategory,
     SkillsSection,
 )
+from app.services.resume_formatting import (
+    CANONICAL_SECTION_TITLES,
+    format_ats_date,
+    format_ats_date_range,
+    format_freeform_date_range,
+)
 
 _CANONICAL_SECTIONS = {
     "professional summary": "summary",
     "summary": "summary",
     "technical skills": "skills",
     "skills": "skills",
+    "core skills": "skills",
     "professional experience": "experience",
     "experience": "experience",
     "work experience": "experience",
@@ -31,9 +38,11 @@ _CANONICAL_SECTIONS = {
     "publications": "publications",
 }
 
+_RANGE_SPLIT_RE = re.compile(r"\s+(?:\u2013|\u2014|-)\s+|\s*[\u2013\u2014]\s*")
+
 
 def structured_to_markdown(parsed: ParsedResume) -> str:
-    """Deterministically render a ParsedResume into canonical ATS-clean Markdown."""
+    """Deterministically render a ParsedResume into canonical ATS-strict Markdown."""
     lines: list[str] = [f"# {(parsed.contact.full_name or 'Candidate Name').strip()}"]
     contact_parts = _format_contact_parts(parsed.contact)
     if contact_parts:
@@ -41,7 +50,9 @@ def structured_to_markdown(parsed: ParsedResume) -> str:
     lines.append("")
 
     if parsed.professional_summary and parsed.professional_summary.strip():
-        lines.extend(["## Professional Summary", parsed.professional_summary.strip(), ""])
+        lines.extend(
+            [f"## {CANONICAL_SECTION_TITLES['summary']}", parsed.professional_summary.strip(), ""]
+        )
 
     lines.extend(_render_skills_md(parsed.skills))
     lines.extend(_render_experience_md(parsed.experience))
@@ -58,7 +69,7 @@ def structured_to_markdown(parsed: ParsedResume) -> str:
 def _render_skills_md(skills: SkillsSection) -> list[str]:
     if not skills.categories and not skills.uncategorized:
         return []
-    out = ["## Technical Skills"]
+    out = [f"## {CANONICAL_SECTION_TITLES['skills']}"]
     for cat in skills.categories:
         if cat.items:
             out.append(f"- **{cat.name}:** {', '.join(cat.items)}")
@@ -71,12 +82,12 @@ def _render_skills_md(skills: SkillsSection) -> list[str]:
 def _render_experience_md(experience: list[ExperienceItem]) -> list[str]:
     if not experience:
         return []
-    out = ["## Professional Experience"]
+    out = [f"## {CANONICAL_SECTION_TITLES['experience']}"]
     for exp in experience:
         header = f"### {exp.job_title or 'Role'}"
         if exp.company:
             header += f" — {exp.company}"
-        date_part = _format_date_range(exp.start_date, exp.end_date, exp.is_current)
+        date_part = format_ats_date_range(exp.start_date, exp.end_date, exp.is_current)
         if date_part:
             header += f" | {date_part}"
         if exp.location:
@@ -94,10 +105,11 @@ def _render_experience_md(experience: list[ExperienceItem]) -> list[str]:
 def _render_projects_md(projects: list[ProjectItem]) -> list[str]:
     if not projects:
         return []
-    out = ["## Projects"]
+    out = [f"## {CANONICAL_SECTION_TITLES['projects']}"]
     for proj in projects:
+        formatted_range = format_freeform_date_range(proj.date_range)
         header = " | ".join(
-            p for p in (f"### {proj.name}", proj.role, proj.date_range, proj.url) if p
+            p for p in (f"### {proj.name}", proj.role, formatted_range, proj.url) if p
         )
         out.append(header)
         if proj.description and proj.description.strip():
@@ -112,10 +124,10 @@ def _render_projects_md(projects: list[ProjectItem]) -> list[str]:
 def _render_education_md(education: list[EducationItem]) -> list[str]:
     if not education:
         return []
-    out = ["## Education"]
+    out = [f"## {CANONICAL_SECTION_TITLES['education']}"]
     for edu in education:
         degree_str = " in ".join(p for p in (edu.degree, edu.field_of_study) if p)
-        date_part = _format_date_range(edu.start_date, edu.end_date, False)
+        date_part = format_ats_date_range(edu.start_date, edu.end_date, False)
         gpa_part = f"GPA: {edu.gpa}" if edu.gpa else None
         header = " | ".join(
             p for p in (f"### {edu.institution}", degree_str, date_part, gpa_part) if p
@@ -129,13 +141,14 @@ def _render_education_md(education: list[EducationItem]) -> list[str]:
 def _render_certifications_md(certs: list[CertificationItem]) -> list[str]:
     if not certs:
         return []
-    out = ["## Certifications"]
+    out = [f"## {CANONICAL_SECTION_TITLES['certifications']}"]
     for cert in certs:
         entry = f"- {cert.name}"
         if cert.issuer:
             entry += f" — {cert.issuer}"
-        if cert.date:
-            entry += f" ({cert.date})"
+        norm_date = format_ats_date(cert.date)
+        if norm_date:
+            entry += f" ({norm_date})"
         if cert.credential_id:
             entry += f" [ID: {cert.credential_id}]"
         out.append(entry)
@@ -147,19 +160,20 @@ def _render_achievements_md(achievements: list[str]) -> list[str]:
     items = [a.strip() for a in achievements if a.strip()]
     if not items:
         return []
-    return ["## Achievements", *(f"- {a}" for a in items), ""]
+    return [f"## {CANONICAL_SECTION_TITLES['achievements']}", *(f"- {a}" for a in items), ""]
 
 
 def _render_publications_md(pubs: list[PublicationItem]) -> list[str]:
     if not pubs:
         return []
-    out = ["## Publications"]
+    out = [f"## {CANONICAL_SECTION_TITLES['publications']}"]
     for pub in pubs:
         entry = f"- {pub.title}"
         if pub.venue:
             entry += f" — {pub.venue}"
-        if pub.date:
-            entry += f" ({pub.date})"
+        norm_date = format_ats_date(pub.date)
+        if norm_date:
+            entry += f" ({norm_date})"
         if pub.url:
             entry += f" | {pub.url}"
         out.append(entry)
@@ -188,13 +202,6 @@ def _format_contact_parts(contact: ContactInfo) -> list[str]:
     parts = [f"{label}: {val}" for label, val in pairs if val]
     parts.extend(link.strip() for link in contact.other_links if link.strip())
     return parts
-
-
-def _format_date_range(start: str | None, end: str | None, is_current: bool) -> str:
-    resolved_end = "Present" if is_current else (end or "")
-    if start and resolved_end:
-        return f"{start} - {resolved_end}"
-    return start or resolved_end
 
 
 def markdown_to_structured(
@@ -379,11 +386,13 @@ def _parse_experience_header(header: str, index: int) -> ExperienceItem:
 def _parse_date_segment(date_seg: str) -> tuple[str | None, str | None, bool]:
     if not date_seg:
         return None, None, False
-    if " - " not in date_seg:
-        return date_seg.strip() or None, None, False
-    s_raw, e_raw = [x.strip() for x in date_seg.split(" - ", 1)]
-    is_current = e_raw.lower() in {"present", "current"}
-    return s_raw or None, (None if is_current else (e_raw or None)), is_current
+    if not _RANGE_SPLIT_RE.search(date_seg):
+        return format_ats_date(date_seg) or None, None, False
+    s_raw, e_raw = [x.strip() for x in _RANGE_SPLIT_RE.split(date_seg, maxsplit=1)]
+    is_current = e_raw.lower() in {"present", "current", "now", "ongoing"}
+    norm_start = format_ats_date(s_raw) or None
+    norm_end = None if is_current else (format_ats_date(e_raw) or None)
+    return norm_start, norm_end, is_current
 
 
 def _parse_md_experience(lines: list[str]) -> list[ExperienceItem]:
@@ -445,6 +454,12 @@ def _parse_md_projects(lines: list[str]) -> list[ProjectItem]:
     return items
 
 
+def _looks_like_date_part(part: str) -> bool:
+    if bool(_RANGE_SPLIT_RE.search(part)) and bool(re.search(r"\d{4}", part)):
+        return True
+    return bool(re.fullmatch(r"(?:[A-Za-z]+\.?\s+)?\d{4}", part.strip()))
+
+
 def _parse_education_header(header: str, index: int) -> EducationItem:
     parts = [p.strip() for p in header.split("|")]
     inst = parts[0] or "Institution"
@@ -457,9 +472,9 @@ def _parse_education_header(header: str, index: int) -> EducationItem:
     for part in parts[1:]:
         if part.upper().startswith("GPA:"):
             gpa = part.split(":", 1)[1].strip() or None
-        elif re.search(r"\d{4}", part) and ("-" in part or re.fullmatch(r"\d{4}", part)):
+        elif _looks_like_date_part(part):
             start_date, end_date, _ = _parse_date_segment(part)
-            if start_date and not end_date and "-" not in part:
+            if start_date and not end_date and not _RANGE_SPLIT_RE.search(part):
                 end_date, start_date = start_date, None
         elif " in " in part and degree is None:
             d_raw, f_raw = [x.strip() for x in part.split(" in ", 1)]
@@ -510,7 +525,7 @@ def _parse_md_certifications(lines: list[str]) -> list[CertificationItem]:
         date: str | None = None
         date_match = re.search(r"\(([^)]+)\)\s*$", cleaned)
         if date_match:
-            date = date_match.group(1).strip()
+            date = format_ats_date(date_match.group(1).strip())
             cleaned = cleaned[: date_match.start()].strip()
         name, issuer = (
             [x.strip() for x in cleaned.split(" — ", 1)] if " — " in cleaned else (cleaned, None)
@@ -538,7 +553,7 @@ def _parse_md_publications(lines: list[str]) -> list[PublicationItem]:
         date: str | None = None
         date_match = re.search(r"\(([^)]+)\)\s*$", cleaned)
         if date_match:
-            date = date_match.group(1).strip()
+            date = format_ats_date(date_match.group(1).strip())
             cleaned = cleaned[: date_match.start()].strip()
         title, venue = (
             [x.strip() for x in cleaned.split(" — ", 1)] if " — " in cleaned else (cleaned, None)

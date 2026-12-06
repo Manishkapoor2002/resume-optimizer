@@ -85,18 +85,29 @@ def test_markdown_structured_round_trip_and_validation_errors() -> None:
     md = structured_to_markdown(parsed)
     assert "# Jane Doe" in md
     assert "## Professional Summary" in md
-    assert "### Senior Engineer — CloudCo | 2022-01 - Present | Remote" in md
+    assert "## Skills" in md
+    assert "## Work Experience" in md
+    assert "### Senior Engineer — CloudCo | Jan 2022 \u2013 Present | Remote" in md
 
     round_tripped = markdown_to_structured(md)
     assert round_tripped.contact.full_name == "Jane Doe"
     assert round_tripped.contact.email == "jane@example.com"
     assert round_tripped.experience[0].company == "CloudCo"
+    assert round_tripped.experience[0].start_date == "Jan 2022"
     assert round_tripped.experience[0].is_current is True
     assert round_tripped.experience[0].technologies == ["Python", "FastAPI", "Redis"]
     assert round_tripped.skills.categories[0].name == "Backend"
     assert round_tripped.education[0].gpa == "3.9"
     assert round_tripped.certifications[0].issuer == "AWS"
     assert round_tripped.achievements == ["Published open-source async cache library."]
+
+    # Verify mixed input date notations normalize uniformly
+    mixed_md = md.replace("Jan 2022 \u2013 Present", "01/2022 - Present").replace(
+        "2024", "May '24"
+    )
+    mixed_parsed = markdown_to_structured(mixed_md)
+    assert mixed_parsed.experience[0].start_date == "Jan 2022"
+    assert mixed_parsed.certifications[0].date == "May 2024"
 
     with pytest.raises(AppError) as exc_info:
         markdown_to_structured("Missing top heading\n\n## Summary\nHi")

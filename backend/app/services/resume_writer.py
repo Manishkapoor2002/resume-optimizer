@@ -29,6 +29,7 @@ from app.services.ai.prompts.rewriting import (
 from app.services.ai.router import AIRouter
 from app.services.job_matcher import summarize_approved_proposals
 from app.services.resume_analyzer import mask_parsed_resume_pii
+from app.services.resume_formatting import normalize_resume_for_export
 from app.services.resume_markdown import structured_to_markdown
 
 
@@ -120,9 +121,11 @@ async def rewrite_full_resume(
         project_id=project_id,
     )
 
-    # Restore exact local contact PII and preserve immutable IDs if missing
-    rewritten_structured = ai_output.structured_json.model_copy(
-        update={"contact": verified_profile.contact.model_copy()}
+    # Restore exact local contact PII and standardize ATS dates across JSON + Markdown
+    rewritten_structured = normalize_resume_for_export(
+        ai_output.structured_json.model_copy(
+            update={"contact": verified_profile.contact.model_copy()}
+        )
     )
     markdown = structured_to_markdown(rewritten_structured)
     return rewritten_structured, markdown, ai_output.change_summary
@@ -158,11 +161,13 @@ async def regenerate_resume_section(
         project_id=project_id,
     )
 
-    merged = _merge_section_payload(
-        current_structured=current_structured,
-        section=section,
-        item_id=item_id,
-        section_data=raw_out.section_data,
+    merged = normalize_resume_for_export(
+        _merge_section_payload(
+            current_structured=current_structured,
+            section=section,
+            item_id=item_id,
+            section_data=raw_out.section_data,
+        )
     )
     markdown = structured_to_markdown(merged)
     return merged, markdown, raw_out.change_summary

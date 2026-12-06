@@ -6,6 +6,7 @@ import pymupdf
 
 from app.schemas.document import ParsedResume
 from app.schemas.export import PageSize, PDFQualityReport, QAStatus
+from app.services.resume_formatting import CANONICAL_SECTION_TITLES, normalize_resume_for_export
 
 _PAGE_DIMENSIONS_PT: dict[PageSize, tuple[float, float]] = {
     "letter": (612.0, 792.0),
@@ -21,7 +22,8 @@ def inspect_generated_pdf(
     source_resume: ParsedResume,
     expected_page_size: PageSize,
 ) -> tuple[PDFQualityReport, QAStatus]:
-    """Run validity, dimension, word recall, font embedding, and layout heuristics via PyMuPDF."""
+    """Run validity, dimension, word recall, font embedding, and plain-text QA via PyMuPDF."""
+    normalized_source = normalize_resume_for_export(source_resume)
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")  # type: ignore[no-untyped-call]
     try:
         page_count = len(doc)
@@ -43,10 +45,12 @@ def inspect_generated_pdf(
             for i in range(page_count)
         )
         selectable_text = bool(extracted_text.strip())
-        recall = _compute_word_recall(source_resume, extracted_text)
-        missing_headings = _find_missing_headings(source_resume, extracted_text)
+        recall = _compute_word_recall(normalized_source, extracted_text)
+        missing_headings = _find_missing_headings(normalized_source, extracted_text)
         embedded_fonts = _collect_embedded_fonts(doc)
         fonts_ok = len(embedded_fonts) > 0
+        images_count = _count_embedded_images(doc)
+        plain_text_order_ok = _check_plain_text_order(normalized_source, extracted_text)
         clipped_count, overlapping_count = _check_layout_boxes(doc)
         sparse_last, last_fill = _check_sparse_last_page(doc, page_count)
 
@@ -56,6 +60,8 @@ def inspect_generated_pdf(
             recall=recall,
             missing_headings=missing_headings,
             fonts_ok=fonts_ok,
+            images_count=images_count,
+            plain_text_order_ok=plain_text_order_ok,
             clipped_count=clipped_count,
             overlapping_count=overlapping_count,
             sparse_last=sparse_last,
@@ -139,22 +145,37 @@ def _find_missing_headings(resume: ParsedResume, extracted_text: str) -> list[st
     lowered = extracted_text.lower()
     expected: list[str] = []
     if resume.professional_summary:
-        expected.append("Professional Summary")
+        expected.append(CANONICAL_SECTION_TITLES["summary"])
     if resume.skills.categories or resume.skills.uncategorized:
-        expected.append("Technical Skills")
+        expected.append(CANONICAL_SECTION_TITLES["skills"])
     if resume.experience:
-        expected.append("Experience")
+        expected.append(CANONICAL_SECTION_TITLES["experience"])
     if resume.projects:
-        expected.append("Projects")
+        expected.append(CANONICAL_SECTION_TITLES["projects"])
     if resume.education:
-        expected.append("Education")
+        expected.append(CANONICAL_SECTION_TITLES["education"])
     if resume.certifications:
-        expected.append("Certifications")
+        expected.append(CANONICAL_SECTION_TITLES["certifications"])
     if resume.achievements:
-        expected.append("Achievements")
+        expected.append(CANONICAL_SECTION_TITLES["achievements"])
     if resume.publications:
-        expected.append("Publications")
+        expected.append(CANONICAL_SECTION_TITLES["publications"])
     return [h for h in expected if h.lower() not in lowered]
+
+
+def _check_plain_text_order(resume: ParsedResume, extracted_text: str) -> bool:
+    """Verify plain-text extraction places candidate name before Work Experience / Education."""
+    name = (resume.contact.full_name or "").strip().lower()
+    lowered = extracted_text.lower()
+    if not name or name not in lowered:
+        return True
+    name_pos = lowered.find(name)
+    for key in ("experience", "education"):
+        heading = CANONICAL_SECTION_TITLES[key].lower()
+        sec_pos = lowered.find(heading)
+        if sec_pos != -1 and name_pos > sec_pos:
+            return False
+    return True
 
 
 def _check_dimensions(doc: pymupdf.Document, expected: PageSize) -> bool:
@@ -167,6 +188,13 @@ def _check_dimensions(doc: pymupdf.Document, expected: PageSize) -> bool:
         ):
             return False
     return True
+
+
+def _count_embedded_images(doc: pymupdf.Document) -> int:
+    total = 0
+    for i in range(len(doc)):
+        total += len(doc[i].get_images(full=True))  # type: ignore[no-untyped-call]
+    return total
 
 
 def _collect_embedded_fonts(doc: pymupdf.Document) -> list[str]:
@@ -238,32 +266,45 @@ def _classify_findings(
     recall: float,
     missing_headings: list[str],
     fonts_ok: bool,
+    images_count: int,
+    plain_text_order_ok: bool,
     clipped_count: int,
     overlapping_count: int,
     sparse_last: bool,
     last_fill: float,
 ) -> tuple[list[str], list[str]]:
-    warnings: list[str] = []
-    errors: list[str] = []
-    if not dimensions_ok:
-        errors.append("PDF page dimensions do not match requested page size.")
-    if not selectable_text:
-        errors.append("Generated PDF has no selectable text.")
-    if recall < 0.95:
-        errors.append(
-            f"Text completeness recall is {recall * 100:.1f}% (minimum required is 95.0%)."
-        )
-    if missing_headings:
-        warnings.append(f"Missing section headings: {', '.join(missing_headings)}")
-    if not fonts_ok:
-        errors.append("No embedded fonts detected in generated PDF.")
-    if clipped_count > 0:
-        errors.append(f"Detected {clipped_count} text block(s) extending past safe page bounds.")
-    if overlapping_count > 0:
-        errors.append(f"Detected {overlapping_count} overlapping text block pair(s).")
-    if sparse_last:
-        warnings.append(
+    error_checks: list[tuple[bool, str]] = [
+        (not dimensions_ok, "PDF page dimensions do not match requested page size."),
+        (not selectable_text, "Generated PDF has no selectable text."),
+        (
+            recall < 0.95,
+            f"Text completeness recall is {recall * 100:.1f}% (minimum required is 95.0%).",
+        ),
+        (not fonts_ok, "No embedded fonts detected in generated PDF."),
+        (
+            images_count > 0,
+            f"Detected {images_count} embedded graphic/image object(s); "
+            "graphics are disallowed in strict ATS resumes.",
+        ),
+        (
+            clipped_count > 0,
+            f"Detected {clipped_count} text block(s) extending past safe page bounds.",
+        ),
+        (overlapping_count > 0, f"Detected {overlapping_count} overlapping text block pair(s)."),
+    ]
+    errors = [msg for failed, msg in error_checks if failed]
+
+    warning_checks: list[tuple[bool, str]] = [
+        (bool(missing_headings), f"Missing section headings: {', '.join(missing_headings)}"),
+        (
+            not plain_text_order_ok,
+            "Plain-text copy/paste reading order places a section heading before contact name.",
+        ),
+        (
+            sparse_last,
             f"Final page contains sparse overflow ({last_fill * 100:.0f}% vertical fill); "
-            "consider tightening bullets to fit cleanly."
-        )
+            "consider tightening bullets to fit cleanly.",
+        ),
+    ]
+    warnings = [msg for warned, msg in warning_checks if warned]
     return warnings, errors

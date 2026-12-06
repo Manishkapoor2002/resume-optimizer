@@ -1,0 +1,159 @@
+"""Shared ATS-strict resume formatting helpers for Markdown, HTML/PDF, and DOCX makers."""
+
+import re
+
+from app.schemas.document import ContactInfo, ParsedResume
+
+DATE_RANGE_SEP = " \u2013 "
+
+CANONICAL_SECTION_TITLES: dict[str, str] = {
+    "summary": "Professional Summary",
+    "skills": "Skills",
+    "experience": "Work Experience",
+    "projects": "Projects",
+    "education": "Education",
+    "certifications": "Certifications",
+    "achievements": "Achievements",
+    "publications": "Publications",
+}
+
+_MONTH_ABBR: dict[int, str] = {
+    1: "Jan",
+    2: "Feb",
+    3: "Mar",
+    4: "Apr",
+    5: "May",
+    6: "Jun",
+    7: "Jul",
+    8: "Aug",
+    9: "Sep",
+    10: "Oct",
+    11: "Nov",
+    12: "Dec",
+}
+
+_MONTH_NAME_TO_NUM: dict[str, int] = {
+    "jan": 1,
+    "january": 1,
+    "feb": 2,
+    "february": 2,
+    "mar": 3,
+    "march": 3,
+    "apr": 4,
+    "april": 4,
+    "may": 5,
+    "jun": 6,
+    "june": 6,
+    "jul": 7,
+    "july": 7,
+    "aug": 8,
+    "august": 8,
+    "sep": 9,
+    "sept": 9,
+    "september": 9,
+    "oct": 10,
+    "october": 10,
+    "nov": 11,
+    "november": 11,
+    "dec": 12,
+    "december": 12,
+}
+
+
+def _expand_year(raw_year: str) -> int:
+    if len(raw_year) == 4:
+        return int(raw_year)
+    short = int(raw_year)
+    return 2000 + short if short <= 49 else 1900 + short
+
+
+def format_ats_date(raw: str | None) -> str | None:
+    """Normalize parseable dates into consistent 'Mon YYYY' format (e.g., 'May 2023')."""
+    val = (raw or "").strip()
+    if not val:
+        return None
+    if val.lower() in {"present", "current", "now", "ongoing"}:
+        return "Present"
+
+    for pattern, year_idx, mon_idx in (
+        (r"(\d{4})[-/](\d{1,2})(?:[-/]\d{1,2})?", 1, 2),
+        (r"(\d{1,2})[/-](\d{4})", 2, 1),
+    ):
+        match = re.fullmatch(pattern, val)
+        if match:
+            month = int(match.group(mon_idx))
+            if 1 <= month <= 12:
+                return f"{_MONTH_ABBR[month]} {int(match.group(year_idx))}"
+
+    m_word = re.fullmatch(r"([A-Za-z]+)\.?\s+(?:'|\u2019)?(\d{2}|\d{4})", val)
+    if m_word:
+        month_num = _MONTH_NAME_TO_NUM.get(m_word.group(1).lower())
+        if month_num is not None:
+            return f"{_MONTH_ABBR[month_num]} {_expand_year(m_word.group(2))}"
+
+    m_short_yr = re.fullmatch(r"(?:'|\u2019)(\d{2})", val)
+    if m_short_yr:
+        return str(_expand_year(m_short_yr.group(1)))
+
+    return val
+
+
+def format_ats_date_range(
+    start: str | None,
+    end: str | None,
+    is_current: bool,
+    *,
+    separator: str = DATE_RANGE_SEP,
+) -> str:
+    """Format a standardized ATS date range such as 'May 2023 - Present'."""
+    norm_start = format_ats_date(start) or ""
+    norm_end = "Present" if is_current else (format_ats_date(end) or "")
+    if norm_start and norm_end:
+        return f"{norm_start}{separator}{norm_end}"
+    return norm_start or norm_end
+
+
+def format_freeform_date_range(raw: str | None) -> str | None:
+    """Normalize a single freeform project date or range into canonical ATS formatting."""
+    val = (raw or "").strip()
+    if not val:
+        return None
+    parts = re.split(r"\s*(?:\u2013|\u2014|-|\bto\b)\s*", val, maxsplit=1)
+    if len(parts) == 2 and parts[0] and parts[1]:
+        left = format_ats_date(parts[0]) or parts[0]
+        right = format_ats_date(parts[1]) or parts[1]
+        return f"{left}{DATE_RANGE_SEP}{right}"
+    return format_ats_date(val) or val
+
+
+def format_contact_values(contact: ContactInfo) -> list[str]:
+    """Return non-empty contact display values in logical top-of-document reading order."""
+    raw_fields = [
+        contact.email,
+        contact.phone,
+        contact.location,
+        contact.linkedin,
+        contact.github,
+        contact.portfolio,
+        *contact.other_links,
+    ]
+    return [item.strip() for item in raw_fields if item and item.strip()]
+
+
+def normalize_resume_for_export(resume: ParsedResume) -> ParsedResume:
+    """Return a copy of ParsedResume with standardized dates for PDF/DOCX/MD rendering."""
+    normalized = resume.model_copy(deep=True)
+    for exp in normalized.experience:
+        exp.start_date = format_ats_date(exp.start_date)
+        exp.end_date = None if exp.is_current else format_ats_date(exp.end_date)
+    for edu in normalized.education:
+        edu.start_date = format_ats_date(edu.start_date)
+        edu.end_date = format_ats_date(edu.end_date)
+    for cert in normalized.certifications:
+        cert.date = format_ats_date(cert.date)
+    for pub in normalized.publications:
+        pub.date = format_ats_date(pub.date)
+    for proj in normalized.projects:
+        if proj.date_range:
+            proj.date_range = format_freeform_date_range(proj.date_range)
+    return normalized

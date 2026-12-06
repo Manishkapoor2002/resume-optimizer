@@ -20,10 +20,10 @@
     body {
       margin: 0;
       padding: 0;
-      color: #1F2937;
+      color: #111827;
       background: #FFFFFF;
-      font-size: 9.8pt;
-      line-height: 1.42;
+      font-size: 10.5pt;
+      line-height: 1.4;
       overflow-wrap: break-word;
     }
 
@@ -62,17 +62,20 @@
     .row-dates {
       flex: 0 0 auto;
       white-space: nowrap;
-      color: #4B5563;
-      font-size: 9pt;
+      color: #374151;
+      font-size: 10pt;
     }
 
     .bullet-list {
       margin-top: 3pt;
-      padding-left: 14pt;
+      padding-left: 0;
+      list-style: none;
     }
 
     .bullet-list li {
-      margin-bottom: 2.2pt;
+      padding-left: 12pt;
+      text-indent: -8pt;
+      margin-bottom: 2.5pt;
     }
 
     .section {
@@ -83,18 +86,24 @@
       margin-bottom: 2.5pt;
     }
 
+    .tech-line {
+      margin-top: 2.5pt;
+      font-size: 10pt;
+      color: #374151;
+    }
+
     {% block theme_css %}{% endblock %}
   </style>
 </head>
 <body class="template-{{ template_id }} {% if ats_mode %}ats-safe{% else %}enhanced{% endif %}">
-  <header class="resume-header">
+  <div class="resume-header">
     <h1 class="candidate-name">{{ resume.contact.full_name or "Candidate Name" }}</h1>
     {% if contact_items %}
     <p class="contact-line">
-      {{ contact_items | join("  •  ") }}
+      {{ contact_items | join("  |  ") }}
     </p>
     {% endif %}
-  </header>
+  </div>
 
   {% if resume.professional_summary %}
   <section class="section section-summary">
@@ -105,7 +114,7 @@
 
   {% if resume.skills.categories or resume.skills.uncategorized %}
   <section class="section section-skills">
-    <h2>Technical Skills</h2>
+    <h2>Skills</h2>
     <div class="skills-container">
       {% for cat in resume.skills.categories %}
       <div class="skill-row">
@@ -123,7 +132,7 @@
 
   {% if resume.experience %}
   <section class="section section-experience">
-    <h2>Experience</h2>
+    <h2>Work Experience</h2>
     {% for exp in resume.experience %}
     <article class="entry">
       <div class="row-header">
@@ -134,7 +143,7 @@
         </div>
         {% if exp.start_date or exp.end_date or exp.is_current %}
         <div class="row-dates">
-          {{ exp.start_date or "" }}{% if exp.start_date %} – {% endif %}{{ "Present" if exp.is_current and not exp.end_date else (exp.end_date or "") }}
+          {{ exp.start_date or "" }}{% if exp.start_date %} – {% endif %}{{ "Present" if exp.is_current else (exp.end_date or "") }}
         </div>
         {% endif %}
       </div>
@@ -142,7 +151,7 @@
       {% if bullets %}
       <ul class="bullet-list">
         {% for bullet in bullets %}
-        <li>{{ bullet }}</li>
+        <li>• {{ bullet }}</li>
         {% endfor %}
       </ul>
       {% endif %}
@@ -175,7 +184,7 @@
       {% if proj.highlights %}
       <ul class="bullet-list">
         {% for hl in proj.highlights %}
-        <li>{{ hl }}</li>
+        <li>• {{ hl }}</li>
         {% endfor %}
       </ul>
       {% endif %}
@@ -194,10 +203,7 @@
     <article class="entry">
       <div class="row-header">
         <div class="row-title">
-          <strong>{{ edu.institution }}</strong>
-          {% if edu.degree %} — {{ edu.degree }}{% endif %}
-          {% if edu.field_of_study %}, {{ edu.field_of_study }}{% endif %}
-          {% if edu.gpa %}<span class="muted"> (GPA: {{ edu.gpa }})</span>{% endif %}
+          <strong>{{ edu.institution }}</strong>{% if edu.degree %} — {{ edu.degree }}{% endif %}{% if edu.field_of_study %}, {{ edu.field_of_study }}{% endif %}{% if edu.gpa %}<span class="muted"> (GPA: {{ edu.gpa }})</span>{% endif %}
         </div>
         {% if edu.start_date or edu.end_date %}
         <div class="row-dates">
@@ -208,7 +214,7 @@
       {% if edu.highlights %}
       <ul class="bullet-list">
         {% for hl in edu.highlights %}
-        <li>{{ hl }}</li>
+        <li>• {{ hl }}</li>
         {% endfor %}
       </ul>
       {% endif %}
@@ -222,12 +228,7 @@
     <h2>Certifications</h2>
     <ul class="bullet-list">
       {% for cert in resume.certifications %}
-      <li>
-        <strong>{{ cert.name }}</strong>
-        {% if cert.issuer %} — {{ cert.issuer }}{% endif %}
-        {% if cert.date %} ({{ cert.date }}){% endif %}
-        {% if cert.credential_id %} [ID: {{ cert.credential_id }}]{% endif %}
-      </li>
+      <li>• <strong>{{ cert.name }}</strong>{% if cert.issuer %} — {{ cert.issuer }}{% endif %}{% if cert.date %} ({{ cert.date }}){% endif %}{% if cert.credential_id %} [ID: {{ cert.credential_id }}]{% endif %}</li>
       {% endfor %}
     </ul>
   </section>
@@ -238,7 +239,7 @@
     <h2>Achievements</h2>
     <ul class="bullet-list">
       {% for ach in resume.achievements %}
-      <li>{{ ach }}</li>
+      <li>• {{ ach }}</li>
       {% endfor %}
     </ul>
   </section>
@@ -249,12 +250,7 @@
     <h2>Publications</h2>
     <ul class="bullet-list">
       {% for pub in resume.publications %}
-      <li>
-        <strong>{{ pub.title }}</strong>
-        {% if pub.venue %} — {{ pub.venue }}{% endif %}
-        {% if pub.date %} ({{ pub.date }}){% endif %}
-        {% if pub.url %} ({{ pub.url }}){% endif %}
-      </li>
+      <li>• <strong>{{ pub.title }}</strong>{% if pub.venue %} — {{ pub.venue }}{% endif %}{% if pub.date %} ({{ pub.date }}){% endif %}{% if pub.url %} ({{ pub.url }}){% endif %}</li>
       {% endfor %}
     </ul>
   </section>
@@ -266,7 +262,7 @@
     <h2>{{ add_sec.title }}</h2>
     <ul class="bullet-list">
       {% for item in add_sec.items %}
-      <li>{{ item }}</li>
+      <li>• {{ item }}</li>
       {% endfor %}
     </ul>
   </section>

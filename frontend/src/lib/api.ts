@@ -588,6 +588,19 @@ export const apiClient = {
     return `${API_BASE}/projects/${projectId}/exports/versions/${versionId}/markdown`;
   },
 
+  getExportDocxUrl(projectId: string, exportId: string): string {
+    return `${API_BASE}/projects/${projectId}/exports/${exportId}/docx`;
+  },
+
+  getVersionDocxUrl(
+    projectId: string,
+    versionId: string,
+    templateId: TemplateId = "classic_professional",
+    pageSize: PageSize = "letter"
+  ): string {
+    return `${API_BASE}/projects/${projectId}/exports/versions/${versionId}/docx?template_id=${templateId}&page_size=${pageSize}`;
+  },
+
   listFinalEvaluations(projectId: string): Promise<FinalEvaluationListResponse> {
     return request<FinalEvaluationListResponse>(`/projects/${projectId}/evaluations`);
   },

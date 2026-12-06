@@ -70,6 +70,7 @@ export interface SignedUrlResponse {
   pdf_preview_url: string;
   pdf_download_url: string;
   markdown_download_url: string;
+  docx_download_url?: string | null;
   expires_in_seconds: number;
 }
 

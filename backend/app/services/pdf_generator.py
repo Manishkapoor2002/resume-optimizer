@@ -5,8 +5,9 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.core.errors import AppError
-from app.schemas.document import ContactInfo, ParsedResume
+from app.schemas.document import ParsedResume
 from app.schemas.export import PageSize, TemplateId, TemplateInfo
+from app.services.resume_formatting import format_contact_values, normalize_resume_for_export
 
 _APP_DIR = Path(__file__).resolve().parents[1]
 TEMPLATES_DIR = _APP_DIR / "templates" / "pdf"
@@ -17,8 +18,8 @@ BUILTIN_TEMPLATES: list[TemplateInfo] = [
         id="classic_professional",
         name="Classic Professional",
         description=(
-            "Single-column ATS-first layout with crisp rules, high contrast, "
-            "and traditional Liberation Sans typography."
+            "Strict single-column ATS layout using standard Calibri/Arial metrics (10.5 pt), "
+            "conventional headings, and crisp horizontal rules."
         ),
         ats_safe_default=True,
         recommended_for="General applications, enterprise ATS portals, finance & consulting",
@@ -27,8 +28,8 @@ BUILTIN_TEMPLATES: list[TemplateInfo] = [
         id="modern_technical",
         name="Modern Technical",
         description=(
-            "Clean Inter typography, subtle navy accents, and structured skill groups "
-            "keeping logical DOM reading order."
+            "Single-column Arial/Calibri hierarchy (10.5 pt) with navy headings, inline contact "
+            "header, and strictly linear skills rows."
         ),
         ats_safe_default=True,
         recommended_for="Software engineering, data/ML, cloud & DevOps roles",
@@ -37,8 +38,8 @@ BUILTIN_TEMPLATES: list[TemplateInfo] = [
         id="executive_professional",
         name="Executive Professional",
         description=(
-            "Refined Lato & Liberation Serif hierarchy with framed summary emphasis "
-            "and balanced executive spacing."
+            "Classic Georgia / Times New Roman editorial serif typography (10.5 pt) with strict "
+            "single-column ATS section structure."
         ),
         ats_safe_default=True,
         recommended_for="Staff/Principal engineers, engineering managers, director & VP roles",
@@ -46,14 +47,6 @@ BUILTIN_TEMPLATES: list[TemplateInfo] = [
 ]
 
 _FONT_DEFINITIONS: list[tuple[str, str, int, str]] = [
-    ("Inter", "Inter-Regular.ttf", 400, "normal"),
-    ("Inter", "Inter-Italic.ttf", 400, "italic"),
-    ("Inter", "Inter-Medium.ttf", 500, "normal"),
-    ("Inter", "Inter-SemiBold.ttf", 600, "normal"),
-    ("Inter", "Inter-Bold.ttf", 700, "normal"),
-    ("Lato", "Lato-Regular.ttf", 400, "normal"),
-    ("Lato", "Lato-Italic.ttf", 400, "italic"),
-    ("Lato", "Lato-Bold.ttf", 700, "normal"),
     ("Liberation Sans", "LiberationSans-Regular.ttf", 400, "normal"),
     ("Liberation Sans", "LiberationSans-Italic.ttf", 400, "italic"),
     ("Liberation Sans", "LiberationSans-Bold.ttf", 700, "normal"),
@@ -62,6 +55,14 @@ _FONT_DEFINITIONS: list[tuple[str, str, int, str]] = [
     ("Liberation Serif", "LiberationSerif-Italic.ttf", 400, "italic"),
     ("Liberation Serif", "LiberationSerif-Bold.ttf", 700, "normal"),
     ("Liberation Serif", "LiberationSerif-BoldItalic.ttf", 700, "italic"),
+    ("Inter", "Inter-Regular.ttf", 400, "normal"),
+    ("Inter", "Inter-Italic.ttf", 400, "italic"),
+    ("Inter", "Inter-Medium.ttf", 500, "normal"),
+    ("Inter", "Inter-SemiBold.ttf", 600, "normal"),
+    ("Inter", "Inter-Bold.ttf", 700, "normal"),
+    ("Lato", "Lato-Regular.ttf", 400, "normal"),
+    ("Lato", "Lato-Italic.ttf", 400, "italic"),
+    ("Lato", "Lato-Bold.ttf", 700, "normal"),
 ]
 
 _jinja_env = Environment(
@@ -92,19 +93,6 @@ def build_local_font_faces_css(fonts_dir: Path = FONTS_DIR) -> str:
     return "\n".join(rules)
 
 
-def _format_contact_display(contact: ContactInfo) -> list[str]:
-    fields = [
-        contact.email,
-        contact.phone,
-        contact.location,
-        contact.linkedin,
-        contact.github,
-        contact.portfolio,
-        *contact.other_links,
-    ]
-    return [item.strip() for item in fields if item and item.strip()]
-
-
 def render_resume_html(
     resume: ParsedResume,
     template_id: TemplateId = "classic_professional",
@@ -113,7 +101,7 @@ def render_resume_html(
     *,
     include_local_font_faces: bool = True,
 ) -> str:
-    """Render structured ParsedResume JSON into auto-escaped HTML using Jinja2."""
+    """Render structured ParsedResume JSON into ATS-strict single-column auto-escaped HTML."""
     template_name = f"{template_id}.html"
     if not (TEMPLATES_DIR / template_name).exists():
         raise AppError(
@@ -122,12 +110,13 @@ def render_resume_html(
             status_code=400,
         )
 
+    normalized_resume = normalize_resume_for_export(resume)
     template = _jinja_env.get_template(template_name)
     font_faces_css = build_local_font_faces_css() if include_local_font_faces else ""
     page_margin = "0.58in" if page_size == "letter" else "15mm"
     return template.render(
-        resume=resume,
-        contact_items=_format_contact_display(resume.contact),
+        resume=normalized_resume,
+        contact_items=format_contact_values(normalized_resume.contact),
         template_id=template_id,
         page_size=page_size,
         page_margin=page_margin,

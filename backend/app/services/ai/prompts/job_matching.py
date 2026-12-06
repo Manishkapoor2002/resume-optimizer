@@ -28,7 +28,10 @@ candidate's verified resume profile against a target job description.
 
 STRICT RULES:
 1. NEVER add unverified skills or claim experience/seniority the candidate does not possess.
-2. Do NOT recommend keyword-stuffing; recommend truthful positioning and prioritization only.
+2. Do NOT recommend keyword-stuffing; recommend mirroring 8-20 exact hard skills, tools, job
+   titles, and qualifications verbatim (preferring exact posting terms over synonyms, and including
+   both the spelled-out term and acronym once where helpful, e.g., Search Engine Optimization
+   (SEO)) strictly grounded in verified experience.
 3. Classify every key requirement into exactly one of:
    - "strong_match": directly demonstrated with evidence in verified profile/approved proposals.
    - "partial_match": related experience or adjacent tech exists and can be clarified truthfully.

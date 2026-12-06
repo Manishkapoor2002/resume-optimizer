@@ -137,14 +137,24 @@ export function ExportWorkspace({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {activeVersion ? (
-              <a
-                href={apiClient.getVersionMarkdownUrl(projectId, activeVersion.id)}
-                download={`resume_v${activeVersion.version_number}.md`}
-                className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Download Markdown
-              </a>
+              <>
+                <a
+                  href={apiClient.getVersionDocxUrl(projectId, activeVersion.id, templateId, pageSize)}
+                  download={`resume_v${activeVersion.version_number}.docx`}
+                  className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download DOCX
+                </a>
+                <a
+                  href={apiClient.getVersionMarkdownUrl(projectId, activeVersion.id)}
+                  download={`resume_v${activeVersion.version_number}.md`}
+                  className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download Markdown
+                </a>
+              </>
             ) : null}
             <Button
               size="sm"
@@ -363,6 +373,14 @@ export function ExportWorkspace({
                   >
                     <Download className="h-3.5 w-3.5" />
                     Download PDF
+                  </a>
+                  <a
+                    href={apiClient.getExportDocxUrl(projectId, activeExport.id)}
+                    download
+                    className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download .docx
                   </a>
                   <a
                     href={apiClient.getExportMarkdownUrl(projectId, activeExport.id)}

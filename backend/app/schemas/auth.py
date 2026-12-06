@@ -43,9 +43,10 @@ class AuthSessionResponse(BaseModel):
 
 
 class SignedUrlResponse(BaseModel):
-    """Short-lived signed download/preview URLs for an owned PDF export."""
+    """Short-lived signed download/preview URLs for an owned export."""
 
     pdf_preview_url: str
     pdf_download_url: str
     markdown_download_url: str
+    docx_download_url: str | None = None
     expires_in_seconds: int

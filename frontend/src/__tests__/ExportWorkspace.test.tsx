@@ -166,6 +166,14 @@ describe("ExportWorkspace", () => {
       "href",
       "/api/v1/projects/proj-1/exports/exp-1/pdf?download=true"
     );
+    expect(screen.getByRole("link", { name: "Download .docx" })).toHaveAttribute(
+      "href",
+      "/api/v1/projects/proj-1/exports/exp-1/docx"
+    );
+    expect(screen.getByRole("link", { name: "Download DOCX" })).toHaveAttribute(
+      "href",
+      "/api/v1/projects/proj-1/exports/versions/ver-approved/docx?template_id=modern_technical&page_size=a4"
+    );
     expect(screen.getByRole("link", { name: "Download .md" })).toHaveAttribute(
       "href",
       "/api/v1/projects/proj-1/exports/exp-1/markdown"
