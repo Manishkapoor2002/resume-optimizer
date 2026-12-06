@@ -3,12 +3,20 @@
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, UploadFile, status
+from fastapi import APIRouter, Depends, File, Request, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, NotFoundError
+from app.api.v1.deps import (
+    enforce_ai_guardrails,
+    enforce_general_rate_limit,
+    get_owned_project_or_404,
+)
+from app.core.auth import get_current_user
+from app.core.errors import AppError, ConflictError, NotFoundError
+from app.core.logging import audit_event
+from app.core.rate_limit import resolve_client_ip
 from app.core.security import safe_resolve_within, sanitize_filename
 from app.db.database import get_db
 from app.db.models.analysis import ResumeAnalysis
@@ -16,6 +24,7 @@ from app.db.models.base import WorkflowStage
 from app.db.models.document import ResumeDocument
 from app.db.models.project import ResumeProject
 from app.db.models.score import ResumeScore
+from app.db.models.user import User
 from app.schemas.document import (
     ResumeDocumentResponse,
     ResumeParsedUpdateRequest,
@@ -39,14 +48,6 @@ def get_storage_service() -> StorageService:
 def get_ai_router() -> AIRouter:
     """FastAPI dependency returning centralized AI router."""
     return AIRouter()
-
-
-async def _get_project_or_404(project_id: str, db: AsyncSession) -> ResumeProject:
-    result = await db.execute(select(ResumeProject).where(ResumeProject.id == project_id))
-    project = result.scalar_one_or_none()
-    if project is None:
-        raise NotFoundError(f"Project '{project_id}' was not found.", code="PROJECT_NOT_FOUND")
-    return project
 
 
 async def _get_latest_document_or_404(project_id: str, db: AsyncSession) -> ResumeDocument:
@@ -94,26 +95,47 @@ async def _mark_downstream_stale(project: ResumeProject, db: AsyncSession) -> No
 
 @router.post("/upload", response_model=ResumeDocumentResponse, status_code=status.HTTP_201_CREATED)
 async def upload_resume(
-    project_id: str,
+    request: Request,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_general_rate_limit),
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     storage: StorageService = Depends(get_storage_service),
 ) -> ResumeDocumentResponse:
     """Validate, persist immutably, and extract raw text from an uploaded resume."""
-    project = await _get_project_or_404(project_id, db)
     filename = file.filename or "resume.txt"
     content = await file.read()
-    validated = validate_upload_bytes(filename, content)
+    try:
+        validated = validate_upload_bytes(filename, content)
+    except AppError as exc:
+        audit_event(
+            "upload_rejected",
+            user_id=project.owner_id,
+            resource_id=project.id,
+            ip_address=resolve_client_ip(request),
+            outcome="rejected",
+            detail=exc.code,
+        )
+        raise
 
-    async with project_lock_manager.acquire(project_id, "resume upload"):
-        stored_path = storage.allocate_upload_path(project_id, filename)
+    async with project_lock_manager.acquire(project.id, "resume upload"):
+        stored_path = storage.allocate_upload_path(project.id, filename)
         stored_path.write_bytes(content)
 
         try:
             extraction = extract_document_text(stored_path, validated.extension)
-        except Exception:
+        except Exception as exc:
             if stored_path.exists():
                 stored_path.unlink()
+            if isinstance(exc, AppError):
+                audit_event(
+                    "upload_rejected",
+                    user_id=project.owner_id,
+                    resource_id=project.id,
+                    ip_address=resolve_client_ip(request),
+                    outcome="rejected",
+                    detail=exc.code,
+                )
             raise
 
         initial_parsed = deterministic_parse_resume(extraction.text).model_dump()
@@ -143,14 +165,15 @@ async def upload_resume(
 
 @router.post("/parse", response_model=ResumeDocumentResponse)
 async def parse_resume_structure(
-    project_id: str,
+    request: Request,
     payload: ResumeParseRequest | None = None,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     ai_router: AIRouter = Depends(get_ai_router),
 ) -> ResumeDocumentResponse:
-    """Structure extracted resume text via OpenRouter AI (or deterministic parser)."""
-    project = await _get_project_or_404(project_id, db)
-    doc = await _get_latest_document_or_404(project_id, db)
+    """Structure extracted resume text via Gemini AI (or deterministic parser)."""
+    doc = await _get_latest_document_or_404(project.id, db)
     use_ai = payload.use_ai if payload is not None else True
 
     if not doc.extracted_text:
@@ -165,7 +188,10 @@ async def parse_resume_structure(
             code="PRIVACY_NOT_ACKNOWLEDGED",
         )
 
-    async with project_lock_manager.acquire(project_id, "resume extraction"):
+    if use_ai:
+        await enforce_ai_guardrails(request, current_user=current_user, db=db)
+
+    async with project_lock_manager.acquire(project.id, "resume extraction"):
         if use_ai:
             parsed = await normalize_resume_with_ai(
                 extracted_text=doc.extracted_text,
@@ -198,24 +224,23 @@ async def parse_resume_structure(
 
 @router.get("", response_model=ResumeDocumentResponse)
 async def get_resume_document(
-    project_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
     db: AsyncSession = Depends(get_db),
 ) -> ResumeDocumentResponse:
     """Fetch the latest uploaded and parsed resume document for a project."""
-    await _get_project_or_404(project_id, db)
-    doc = await _get_latest_document_or_404(project_id, db)
+    doc = await _get_latest_document_or_404(project.id, db)
     return ResumeDocumentResponse.model_validate(doc)
 
 
 @router.put("/parsed", response_model=ResumeDocumentResponse)
 async def update_parsed_resume(
-    project_id: str,
     payload: ResumeParsedUpdateRequest,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_general_rate_limit),
     db: AsyncSession = Depends(get_db),
 ) -> ResumeDocumentResponse:
     """Persist user edits to the structured ParsedResume JSON."""
-    project = await _get_project_or_404(project_id, db)
-    doc = await _get_latest_document_or_404(project_id, db)
+    doc = await _get_latest_document_or_404(project.id, db)
 
     parsed_dict = payload.parsed_json.model_dump()
     doc.parsed_json = parsed_dict
@@ -232,16 +257,15 @@ async def update_parsed_resume(
 
 @router.get("/preview", response_model=None)
 async def preview_resume_document(
-    project_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
     db: AsyncSession = Depends(get_db),
     storage: StorageService = Depends(get_storage_service),
 ) -> FileResponse | JSONResponse:
     """Safely stream PDF binary inline or return sanitized text preview for DOCX/TXT/MD."""
-    await _get_project_or_404(project_id, db)
-    doc = await _get_latest_document_or_404(project_id, db)
+    doc = await _get_latest_document_or_404(project.id, db)
 
     if doc.mime_type == "application/pdf":
-        safe_path = safe_resolve_within(storage.get_original_dir(project_id), doc.stored_path)
+        safe_path = safe_resolve_within(storage.get_original_dir(project.id), doc.stored_path)
         if not safe_path.exists():
             raise NotFoundError("Stored PDF file could not be found.", code="FILE_NOT_FOUND")
         safe_name = sanitize_filename(doc.original_filename)

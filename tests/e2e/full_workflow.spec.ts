@@ -7,8 +7,16 @@ const sampleResumePath = path.resolve(
 );
 
 test("complete 13-step resume optimization workflow end-to-end", async ({ page }) => {
-  // 1. Create project and open workspace
+  // 0. Register a new account cleanly before entering the authenticated workspace
   await page.goto("/");
+  await page.getByRole("button", { name: /^Create Account$/i }).click();
+  await page.locator("#auth-full-name").fill("Alex Rivera E2E");
+  await page.locator("#auth-email").fill("alex.e2e@example.com");
+  await page.locator("#auth-password").fill("StrongE2EPassword123!");
+  await page.locator('form button[type="submit"]').click();
+  await expect(page.getByRole("button", { name: /New Project/i })).toBeVisible();
+
+  // 1. Create project and open workspace
   await page.getByRole("button", { name: /New Project/i }).click();
   await page.locator("#project-title").fill("E2E Full Workflow");
   await page.locator("#target-role").fill("Staff Python Engineer");

@@ -3,6 +3,8 @@
 import json
 from typing import Any
 
+from app.services.ai.prompts import wrap_untrusted_data
+
 REWRITE_SYSTEM_PROMPT = """You are a senior professional resume writer and technical recruiter.
 Your task is to generate a complete, cohesive, ATS-friendly resume strictly grounded in verified
 candidate information, approved feedback proposals, and optional target job alignment.
@@ -97,9 +99,10 @@ def build_rewrite_user_prompt(
         "score_report": score_report,
         "target_job_context": job_context,
     }
+    wrapped_payload = wrap_untrusted_data("RESUME_REWRITE_DATA", json.dumps(payload, indent=2))
     return (
         "Rewrite the complete resume into validated structured_json and change_summary:\n\n"
-        f"{json.dumps(payload, indent=2)}"
+        f"{wrapped_payload}"
     )
 
 
@@ -119,7 +122,8 @@ def build_section_regenerate_user_prompt(
         "verified_profile": masked_verified_profile,
         "user_instructions": instructions,
     }
+    wrapped_payload = wrap_untrusted_data("SECTION_REGEN_DATA", json.dumps(payload, indent=2))
     return (
         f"Regenerate ONLY the '{section}' section cleanly based on verified facts:\n\n"
-        f"{json.dumps(payload, indent=2)}"
+        f"{wrapped_payload}"
     )

@@ -30,6 +30,7 @@ All product requirements, architecture conventions, and phase specifications liv
 - [08-MARKDOWN-AND-PDF-GENERATION.md](docs/08-MARKDOWN-AND-PDF-GENERATION.md) — Templates, bundled fonts, WeasyPrint rendering, and PDF QA
 - [09-FINAL-EVALUATION.md](docs/09-FINAL-EVALUATION.md) — Before/after evaluation on generated PDFs
 - [10-TESTING-AND-RELEASE.md](docs/10-TESTING-AND-RELEASE.md) — Pytest, Vitest, Playwright E2E, security, and release checklist
+- [11-SECURITY-SPECIFICATION.md](docs/11-SECURITY-SPECIFICATION.md) — Authentication, tenant isolation, CSRF, quotas, upload hardening, headers, and CI/CD security spec
 
 ---
 
@@ -80,14 +81,18 @@ GEMINI_API_KEY="AIza..."
 ```
 > Keep `GEMINI_API_KEY` strictly in `.env` on the backend. It is never exposed to the browser, API responses, or logs.
 
-### Server, CORS, Database & Storage
+### Server, Security, Auth, CORS, Database & Storage
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
+| `APP_ENV` | `development` | Runtime mode (`development`, `test`, `production`); enables fail-closed checks & disables `/docs` in production |
 | `HOST` / `PORT` | `0.0.0.0` / `8000` | FastAPI listen address & port |
-| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Allowed frontend origins (comma-separated or JSON array) |
+| `CORS_ORIGINS` | `["http://localhost:5173","http://127.0.0.1:5173"]` | Strict explicit origin allowlist (`*` is rejected at startup) |
+| `AUTH_SECRET_KEY` | *(required in prod)* | HS256 JWT/CSRF signing secret (`>= 32` random chars required when `APP_ENV=production`) |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | Short-lived session token lifetime |
+| `AI_DAILY_USER_QUOTA` | `100` | Per-user 24-hour AI call cap (`RATE_LIMIT_*` controls burst windows) |
 | `DATABASE_URL` | `sqlite+aiosqlite:///./data/resume_optimizer.db` | Local SQLite database path |
 | `STORAGE_PATH` | `./storage` | Local directory for uploads and generated PDFs |
-| `MAX_FILE_SIZE_MB` | `10` | Maximum allowed resume/JD upload size in MB |
+| `MAX_FILE_SIZE_MB` | `10` | Maximum allowed resume/JD upload size in MB (`12 MB` total HTTP body limit) |
 
 ### Google Gemini Task Models & Temperatures
 Any blank task variable falls back to `GEMINI_DEFAULT_MODEL` (`gemini-3.5-flash-lite`):
@@ -159,9 +164,10 @@ npm run dev
 
 ### Verify Startup
 1. Open `http://localhost:5173` in your browser.
-2. Navigate to **Settings & AI** (`/settings`) in the sidebar.
-3. Confirm **SQLite Database**, **SQLite Foreign Keys**, **WeasyPrint PDF Engine**, and **spaCy NLP Model** show **Ready**.
-4. Click **Test Gemini Connection** to confirm your `GEMINI_API_KEY` and model configuration respond cleanly.
+2. Create an account (minimum 10-character password) or sign in on the login screen.
+3. Navigate to **Settings & AI** (`/settings`) in the sidebar.
+4. Confirm **SQLite Database**, **SQLite Foreign Keys**, **WeasyPrint PDF Engine**, and **spaCy NLP Model** show **Ready**.
+5. Click **Test Gemini Connection** to confirm your `GEMINI_API_KEY` and model configuration respond cleanly.
 
 ---
 

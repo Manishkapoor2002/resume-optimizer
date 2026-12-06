@@ -3,6 +3,8 @@
 import json
 from typing import Any
 
+from app.services.ai.prompts import wrap_untrusted_data
+
 SCORING_SYSTEM_PROMPT = """You are a rigorous Resume Critic Panel combining three perspectives:
 1. ATS Specialist (document parsing, section structure, keyword clarity, formatting, readability)
 2. Technical Recruiter (technical competencies, experience depth, projects,
@@ -86,8 +88,9 @@ def build_scoring_user_prompt(
         "parsed_resume": masked_parsed_resume,
         "extracted_text": masked_extracted_text,
     }
+    wrapped_payload = wrap_untrusted_data("RESUME_SCORING_DATA", json.dumps(payload, indent=2))
     return (
         "Critically evaluate this resume across all 9 canonical categories and 3 reviewer "
         "perspectives, returning ONLY valid JSON:\n\n"
-        f"{json.dumps(payload, indent=2)}"
+        f"{wrapped_payload}"
     )

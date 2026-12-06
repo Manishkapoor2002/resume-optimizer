@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.deps import enforce_ai_guardrails, get_owned_project_or_404
 from app.core.errors import ConflictError, NotFoundError
 from app.db.database import get_db
 from app.db.models.analysis import ResumeAnalysis
@@ -11,6 +12,7 @@ from app.db.models.generated import GeneratedDocument
 from app.db.models.job import JobDescription
 from app.db.models.project import ResumeProject
 from app.db.models.score import ResumeScore
+from app.db.models.user import User
 from app.db.models.version import ResumeVersion
 from app.schemas.evaluation import (
     FinalEvaluationItem,
@@ -35,28 +37,18 @@ def get_storage_service() -> StorageService:
     return StorageService()
 
 
-async def _get_project_or_404(project_id: str, db: AsyncSession) -> ResumeProject:
-    project = (
-        await db.execute(select(ResumeProject).where(ResumeProject.id == project_id))
-    ).scalar_one_or_none()
-    if project is None:
-        raise NotFoundError(f"Project '{project_id}' was not found.", code="PROJECT_NOT_FOUND")
-    return project
-
-
 @router.get("", response_model=FinalEvaluationListResponse)
 async def list_final_evaluations(
-    project_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
     db: AsyncSession = Depends(get_db),
 ) -> FinalEvaluationListResponse:
     """List all Phase 9 final evaluation cycles for a project ordered newest first."""
-    await _get_project_or_404(project_id, db)
     rows = list(
         (
             await db.execute(
                 select(ResumeScore)
                 .where(
-                    ResumeScore.project_id == project_id,
+                    ResumeScore.project_id == project.id,
                     ResumeScore.evaluation_target == "final",
                 )
                 .order_by(ResumeScore.created_at.desc())
@@ -71,14 +63,14 @@ async def list_final_evaluations(
 
 @router.post("", response_model=FinalEvaluationItem, status_code=status.HTTP_201_CREATED)
 async def run_final_evaluation(
-    project_id: str,
     payload: FinalEvaluationRequest,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_ai_guardrails),
     db: AsyncSession = Depends(get_db),
     ai_router: AIRouter = Depends(get_ai_router),
     storage: StorageService = Depends(get_storage_service),
 ) -> FinalEvaluationItem:
     """Re-score an exported PDF using Phase 2 extraction and Phase 4 scoring rubric."""
-    project = await _get_project_or_404(project_id, db)
 
     if project.privacy_acknowledged_at is None:
         raise ConflictError(
@@ -148,7 +140,7 @@ async def run_final_evaluation(
         )
     ).scalar_one_or_none()
 
-    async with project_lock_manager.acquire(project_id, "final evaluation"):
+    async with project_lock_manager.acquire(project.id, "final evaluation"):
         return await evaluate_final_export(
             project=project,
             export_record=export_record,

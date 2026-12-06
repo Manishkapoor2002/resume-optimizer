@@ -3,6 +3,8 @@
 import json
 from typing import Any
 
+from app.services.ai.prompts import wrap_untrusted_data
+
 JD_EXTRACTION_SYSTEM_PROMPT = """You are a precise technical recruiter parsing a job description.
 Extract the structured requirements verbatim without inventing skills or assumptions.
 Output ONLY valid JSON matching the exact schema below:
@@ -71,8 +73,11 @@ STRICT RULES:
 
 
 def build_jd_extraction_prompt(raw_text: str) -> str:
-    """Build user prompt for extracting structured JD requirements."""
-    return f"Extract structured requirements from this job description:\n\n{raw_text}"
+    """Build user prompt for extracting structured JD requirements inside data tags."""
+    return (
+        "Extract structured requirements from this job description:\n\n"
+        f"{wrap_untrusted_data('job_description', raw_text)}"
+    )
 
 
 def build_jd_matching_prompt(

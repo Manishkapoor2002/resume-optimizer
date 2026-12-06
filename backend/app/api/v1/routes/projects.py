@@ -1,13 +1,18 @@
 """Project management CRUD and privacy acknowledgment routes."""
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NotFoundError
+from app.api.v1.deps import get_owned_project_or_404
+from app.core.auth import get_current_user
+from app.core.config import settings
+from app.core.logging import audit_event
+from app.core.rate_limit import enforce_rate_limit, resolve_client_ip
 from app.db.database import get_db
 from app.db.models.base import utc_now
 from app.db.models.project import ResumeProject
+from app.db.models.user import User
 from app.schemas.project import (
     ProjectCreate,
     ProjectListResponse,
@@ -25,10 +30,24 @@ def get_storage_service() -> StorageService:
 
 
 @router.get("", response_model=ProjectListResponse)
-async def list_projects(db: AsyncSession = Depends(get_db)) -> ProjectListResponse:
-    """List all resume optimization projects ordered by most recently updated."""
-    result = await db.execute(select(ResumeProject).order_by(ResumeProject.updated_at.desc()))
-    projects = list(result.scalars().all())
+async def list_projects(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ProjectListResponse:
+    """List resume optimization projects owned by the authenticated user."""
+    enforce_rate_limit(
+        request,
+        scope="general",
+        limit=settings.rate_limit_general_per_minute,
+        user_id=current_user.id,
+    )
+    stmt = (
+        select(ResumeProject)
+        .where(ResumeProject.owner_id == current_user.id)
+        .order_by(ResumeProject.updated_at.desc())
+    )
+    projects = list((await db.execute(stmt)).scalars().all())
     return ProjectListResponse(
         projects=[ProjectResponse.model_validate(project) for project in projects],
         total=len(projects),
@@ -38,11 +57,20 @@ async def list_projects(db: AsyncSession = Depends(get_db)) -> ProjectListRespon
 @router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
 async def create_project(
     payload: ProjectCreate,
+    request: Request,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     storage: StorageService = Depends(get_storage_service),
 ) -> ProjectResponse:
-    """Create a new resume optimization project and allocate its local storage directory."""
+    """Create a new resume optimization project owned by current_user."""
+    enforce_rate_limit(
+        request,
+        scope="general",
+        limit=settings.rate_limit_general_per_minute,
+        user_id=current_user.id,
+    )
     project = ResumeProject(
+        owner_id=current_user.id,
         title=payload.title.strip(),
         target_role=payload.target_role.strip() if payload.target_role else None,
         target_seniority=payload.target_seniority.strip() if payload.target_seniority else None,
@@ -54,32 +82,21 @@ async def create_project(
     return ProjectResponse.model_validate(project)
 
 
-async def _get_project_or_404(project_id: str, db: AsyncSession) -> ResumeProject:
-    result = await db.execute(select(ResumeProject).where(ResumeProject.id == project_id))
-    project = result.scalar_one_or_none()
-    if project is None:
-        raise NotFoundError(f"Project '{project_id}' was not found.", code="PROJECT_NOT_FOUND")
-    return project
-
-
 @router.get("/{project_id}", response_model=ProjectResponse)
 async def get_project(
-    project_id: str,
-    db: AsyncSession = Depends(get_db),
+    project: ResumeProject = Depends(get_owned_project_or_404),
 ) -> ProjectResponse:
-    """Fetch a single resume project by ID."""
-    project = await _get_project_or_404(project_id, db)
+    """Fetch a single owned resume project by ID."""
     return ProjectResponse.model_validate(project)
 
 
 @router.patch("/{project_id}", response_model=ProjectResponse)
 async def update_project(
-    project_id: str,
     payload: ProjectUpdate,
+    project: ResumeProject = Depends(get_owned_project_or_404),
     db: AsyncSession = Depends(get_db),
 ) -> ProjectResponse:
-    """Update project title, target role, or target seniority."""
-    project = await _get_project_or_404(project_id, db)
+    """Update owned project title, target role, or target seniority."""
     if payload.title is not None:
         project.title = payload.title.strip()
     if payload.target_role is not None:
@@ -93,11 +110,10 @@ async def update_project(
 
 @router.post("/{project_id}/acknowledge-privacy", response_model=ProjectResponse)
 async def acknowledge_privacy(
-    project_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
     db: AsyncSession = Depends(get_db),
 ) -> ProjectResponse:
-    """Record explicit user acknowledgment that extracted text is sent to OpenRouter."""
-    project = await _get_project_or_404(project_id, db)
+    """Record explicit user acknowledgment that extracted text is sent to Gemini API."""
     if project.privacy_acknowledged_at is None:
         project.privacy_acknowledged_at = utc_now()
         await db.commit()
@@ -107,13 +123,22 @@ async def acknowledge_privacy(
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_project(
-    project_id: str,
+    request: Request,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     storage: StorageService = Depends(get_storage_service),
 ) -> Response:
-    """Delete a project, cascading all DB rows and removing all local files."""
-    project = await _get_project_or_404(project_id, db)
+    """Delete an owned project, cascading all DB rows and removing all local files."""
+    pid = project.id
     await db.delete(project)
     await db.commit()
-    storage.delete_project_files(project_id)
+    storage.delete_project_files(pid)
+    audit_event(
+        "project_deleted",
+        user_id=current_user.id,
+        resource_id=pid,
+        ip_address=resolve_client_ip(request),
+        outcome="success",
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

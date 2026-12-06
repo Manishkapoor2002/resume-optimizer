@@ -3,11 +3,18 @@
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, NotFoundError
+from app.api.v1.deps import (
+    enforce_ai_guardrails,
+    enforce_general_rate_limit,
+    get_owned_project_or_404,
+)
+from app.core.errors import AppError, ConflictError, NotFoundError
+from app.core.logging import audit_event
+from app.core.rate_limit import resolve_client_ip
 from app.core.security import safe_resolve_within, sanitize_filename
 from app.db.database import get_db
 from app.db.models.base import WorkflowStage
@@ -15,6 +22,7 @@ from app.db.models.document import ResumeDocument
 from app.db.models.feedback import ResumeFeedback
 from app.db.models.job import JobDescription
 from app.db.models.project import ResumeProject
+from app.db.models.user import User
 from app.schemas.document import ParsedResume
 from app.schemas.feedback import ImprovementProposal
 from app.schemas.job import (
@@ -48,15 +56,6 @@ def get_storage_service() -> StorageService:
     return StorageService()
 
 
-async def _get_project_or_404(project_id: str, db: AsyncSession) -> ResumeProject:
-    project = (
-        await db.execute(select(ResumeProject).where(ResumeProject.id == project_id))
-    ).scalar_one_or_none()
-    if project is None:
-        raise NotFoundError(f"Project '{project_id}' was not found.", code="PROJECT_NOT_FOUND")
-    return project
-
-
 async def _get_job_or_404(project_id: str, job_id: str, db: AsyncSession) -> JobDescription:
     job = (
         await db.execute(
@@ -84,16 +83,15 @@ def _derive_title_from_text(raw_text: str, fallback: str = "Target Role") -> str
 
 @router.get("", response_model=JobDescriptionListResponse)
 async def list_job_descriptions(
-    project_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
     db: AsyncSession = Depends(get_db),
 ) -> JobDescriptionListResponse:
     """List all target job descriptions attached to a project."""
-    await _get_project_or_404(project_id, db)
     rows = list(
         (
             await db.execute(
                 select(JobDescription)
-                .where(JobDescription.project_id == project_id)
+                .where(JobDescription.project_id == project.id)
                 .order_by(JobDescription.created_at.desc())
             )
         )
@@ -108,18 +106,18 @@ async def list_job_descriptions(
 
 @router.post("", response_model=JobDescriptionResponse, status_code=status.HTTP_201_CREATED)
 async def create_pasted_job_description(
-    project_id: str,
     payload: JobPasteRequest,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_general_rate_limit),
     db: AsyncSession = Depends(get_db),
 ) -> JobDescriptionResponse:
     """Add a target job description from pasted text."""
-    await _get_project_or_404(project_id, db)
     raw_text = payload.raw_text.strip()
     title = (payload.title or "").strip() or _derive_title_from_text(raw_text)
     company = payload.company.strip() if payload.company else None
 
     job = JobDescription(
-        project_id=project_id,
+        project_id=project.id,
         title=title,
         company=company,
         raw_text=raw_text,
@@ -137,7 +135,9 @@ async def create_pasted_job_description(
     status_code=status.HTTP_201_CREATED,
 )
 async def upload_job_description(
-    project_id: str,
+    request: Request,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_general_rate_limit),
     file: UploadFile = File(...),
     title: str | None = Form(default=None),
     company: str | None = Form(default=None),
@@ -145,18 +145,38 @@ async def upload_job_description(
     storage: StorageService = Depends(get_storage_service),
 ) -> JobDescriptionResponse:
     """Upload a JD document (PDF, DOCX, TXT, MD) and extract its raw text."""
-    await _get_project_or_404(project_id, db)
     filename = file.filename or "job_description.txt"
     content = await file.read()
-    validated = validate_upload_bytes(filename, content)
+    try:
+        validated = validate_upload_bytes(filename, content)
+    except AppError as exc:
+        audit_event(
+            "upload_rejected",
+            user_id=project.owner_id,
+            resource_id=project.id,
+            ip_address=resolve_client_ip(request),
+            outcome="rejected",
+            detail=exc.code,
+        )
+        raise
 
-    jd_dir = storage.get_project_dir(project_id) / "jds"
+    jd_dir = storage.get_project_dir(project.id) / "jds"
     jd_dir.mkdir(parents=True, exist_ok=True)
     temp_path = safe_resolve_within(jd_dir, f"{uuid.uuid4().hex}_{sanitize_filename(filename)}")
     temp_path.write_bytes(content)
 
     try:
         extraction = extract_document_text(temp_path, validated.extension)
+    except AppError as exc:
+        audit_event(
+            "upload_rejected",
+            user_id=project.owner_id,
+            resource_id=project.id,
+            ip_address=resolve_client_ip(request),
+            outcome="rejected",
+            detail=exc.code,
+        )
+        raise
     finally:
         if temp_path.exists():
             temp_path.unlink()
@@ -165,7 +185,7 @@ async def upload_job_description(
         extraction.text, fallback=Path(filename).stem
     )
     job = JobDescription(
-        project_id=project_id,
+        project_id=project.id,
         title=resolved_title,
         company=company.strip() if company else None,
         raw_text=extraction.text,
@@ -179,14 +199,14 @@ async def upload_job_description(
 
 @router.post("/{job_id}/analyze", response_model=JobDescriptionResponse)
 async def analyze_job_match(
-    project_id: str,
     job_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_ai_guardrails),
     db: AsyncSession = Depends(get_db),
     ai_router: AIRouter = Depends(get_ai_router),
 ) -> JobDescriptionResponse:
     """Extract JD requirements and compute evidence-based Job Alignment Score."""
-    project = await _get_project_or_404(project_id, db)
-    job = await _get_job_or_404(project_id, job_id, db)
+    job = await _get_job_or_404(project.id, job_id, db)
 
     if project.privacy_acknowledged_at is None:
         raise ConflictError(
@@ -224,7 +244,7 @@ async def analyze_job_match(
         else []
     )
 
-    async with project_lock_manager.acquire(project_id, "job matching"):
+    async with project_lock_manager.acquire(project.id, "job matching"):
         parsed_jd = await extract_jd_requirements(
             raw_text=job.raw_text,
             ai_router=ai_router,
@@ -263,14 +283,14 @@ async def analyze_job_match(
 
 @router.put("/{job_id}/confirmations", response_model=JobDescriptionResponse)
 async def save_unmentioned_skill_confirmations(
-    project_id: str,
     job_id: str,
     payload: ConfirmUnmentionedSkillsRequest,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_general_rate_limit),
     db: AsyncSession = Depends(get_db),
 ) -> JobDescriptionResponse:
     """Confirm unmentioned JD skills or explicitly leave them as gaps for Phase 7."""
-    await _get_project_or_404(project_id, db)
-    job = await _get_job_or_404(project_id, job_id, db)
+    job = await _get_job_or_404(project.id, job_id, db)
 
     if not job.match_results_json:
         raise ConflictError(
@@ -289,13 +309,13 @@ async def save_unmentioned_skill_confirmations(
 
 @router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_job_description(
-    project_id: str,
     job_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_general_rate_limit),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """Remove a target job description from the project."""
-    await _get_project_or_404(project_id, db)
-    job = await _get_job_or_404(project_id, job_id, db)
+    job = await _get_job_or_404(project.id, job_id, db)
     await db.delete(job)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

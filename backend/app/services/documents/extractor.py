@@ -50,6 +50,15 @@ def extract_document_text(file_path: Path, extension: str) -> ExtractionResult:
             message="No readable text could be extracted from the uploaded resume.",
             status_code=422,
         )
+    if len(cleaned) > settings.max_extracted_chars:
+        raise AppError(
+            code="EXTRACTED_TEXT_TOO_LARGE",
+            message=(
+                f"Extracted text exceeds maximum allowed length of "
+                f"{settings.max_extracted_chars} characters."
+            ),
+            status_code=413,
+        )
 
     return ExtractionResult(
         text=cleaned,
@@ -159,6 +168,12 @@ def _extract_pdf(file_path: Path) -> ExtractionResult:
                 code="EMPTY_RESUME_CONTENT",
                 message="Uploaded PDF contains zero pages.",
                 status_code=422,
+            )
+        if page_count > settings.max_upload_pages:
+            raise AppError(
+                code="PAGE_LIMIT_EXCEEDED",
+                message=f"Uploaded PDF exceeds maximum limit of {settings.max_upload_pages} pages.",
+                status_code=400,
             )
 
         page_texts: list[str] = []

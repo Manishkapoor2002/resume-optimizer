@@ -9,13 +9,17 @@ from app.db.models.base import Base, UUIDTimestampMixin
 
 if TYPE_CHECKING:
     from app.db.models.project import ResumeProject
+    from app.db.models.user import User
 
 
 class AIUsageLog(UUIDTimestampMixin, Base):
-    """Token usage and latency telemetry for centralized OpenRouter calls."""
+    """Token usage and latency telemetry for centralized Gemini API calls."""
 
     __tablename__ = "ai_usage_logs"
 
+    user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     project_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("resume_projects.id", ondelete="CASCADE"), nullable=True, index=True
     )
@@ -28,4 +32,5 @@ class AIUsageLog(UUIDTimestampMixin, Base):
     success: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
+    user: Mapped["User | None"] = relationship(back_populates="ai_usage_logs")
     project: Mapped["ResumeProject | None"] = relationship(back_populates="ai_usage_logs")

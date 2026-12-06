@@ -1,4 +1,4 @@
-"""Structured logging configuration with secret redaction."""
+"""Structured logging configuration, secret redaction, and security audit logging."""
 
 import logging
 import re
@@ -12,6 +12,7 @@ _SECRET_PATTERNS = [
     re.compile(r"sk-or-v1-[A-Za-z0-9_-]+"),
     re.compile(r"sk-[A-Za-z0-9_-]{16,}"),
     re.compile(r"(Bearer\s+)[A-Za-z0-9._-]+", re.IGNORECASE),
+    re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
 ]
 
 _SENSITIVE_KEYS = {
@@ -19,14 +20,23 @@ _SENSITIVE_KEYS = {
     "gemini_api_key",
     "x-goog-api-key",
     "openrouter_api_key",
+    "auth_secret_key",
+    "password",
+    "password_hash",
+    "access_token",
+    "csrf_token",
+    "x-csrf-token",
+    "cookie",
     "authorization",
     "token",
     "secret",
+    "raw_text",
+    "extracted_text",
 }
 
 
 def redact_secrets(value: Any) -> Any:
-    """Recursively redact API keys and authorization tokens from log payloads."""
+    """Recursively redact API keys, credentials, and tokens from log payloads."""
     if isinstance(value, str):
         sanitized = value
         for pattern in _SECRET_PATTERNS:
@@ -80,3 +90,25 @@ def configure_logging(*, debug: bool = False) -> None:
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     """Return a named structlog logger."""
     return cast(structlog.stdlib.BoundLogger, structlog.get_logger(name))
+
+
+def audit_event(
+    event: str,
+    *,
+    user_id: str | None = None,
+    resource_id: str | None = None,
+    ip_address: str | None = None,
+    outcome: str = "success",
+    detail: str | None = None,
+) -> None:
+    """Emit a structured security audit event without exposing sensitive payloads."""
+    audit_logger = get_logger("security.audit")
+    audit_logger.info(
+        "security_audit",
+        audit_event=event,
+        user_id=user_id,
+        resource_id=resource_id,
+        ip_address=ip_address,
+        outcome=outcome,
+        detail=detail,
+    )

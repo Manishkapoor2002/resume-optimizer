@@ -3,6 +3,8 @@
 import json
 from typing import Any
 
+from app.services.ai.prompts import wrap_untrusted_data
+
 ANALYSIS_SYSTEM_PROMPT = """You are a Senior Resume Analyst evaluating a candidate's resume \
 with strict evidence-based rigor.
 
@@ -107,5 +109,5 @@ def build_analysis_user_prompt(
     }
     return (
         "Analyze the following resume data and return the evidence-based analysis JSON:\n\n"
-        f"{json.dumps(context, indent=2)}"
+        f"{wrap_untrusted_data('resume_analysis_context', json.dumps(context, indent=2))}"
     )

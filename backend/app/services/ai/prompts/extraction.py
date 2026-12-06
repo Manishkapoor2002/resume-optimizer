@@ -1,5 +1,7 @@
 """Prompt templates for AI-assisted structured resume extraction (Phase 2)."""
 
+from app.services.ai.prompts import wrap_untrusted_data
+
 EXTRACTION_SYSTEM_PROMPT = """You are a precise resume structure extractor.
 Your ONLY task is to convert raw extracted resume text into a strictly valid JSON object
 matching the canonical schema below.
@@ -100,8 +102,9 @@ REQUIRED JSON SCHEMA:
 
 
 def build_extraction_user_prompt(extracted_text: str) -> str:
-    """Build the user prompt carrying raw extracted resume text."""
+    """Build the user prompt carrying raw extracted resume text inside data tags."""
+    wrapped = wrap_untrusted_data("resume_text", extracted_text)
     return (
         "Extract the following resume text into the canonical JSON schema verbatim:\n\n"
-        f"{extracted_text}"
+        f"{wrapped}"
     )

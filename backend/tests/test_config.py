@@ -73,3 +73,38 @@ def test_mask_contact_pii() -> None:
     assert "555-234-5678" not in masked
     assert "[EMAIL_REDACTED]" in masked
     assert "[PHONE_REDACTED]" in masked
+
+
+def test_cors_rejects_wildcard_and_invalid_origins() -> None:
+    with pytest.raises(ValueError, match="Wildcard '\\*'"):
+        Settings(cors_origins="*")
+
+    with pytest.raises(ValueError, match="Wildcard '\\*'"):
+        Settings(cors_origins='["*"]')
+
+    with pytest.raises(ValueError, match="must start with http/https"):
+        Settings(cors_origins='["ftp://bad.example.com"]')
+
+
+def test_production_runtime_security_validation_fails_closed() -> None:
+    bad_prod = Settings(app_env="production", gemini_api_key="AIzaTest")
+    with pytest.raises(ValueError, match="AUTH_SECRET_KEY"):
+        bad_prod.validate_runtime_security()
+
+    valid_prod = Settings(
+        app_env="production",
+        gemini_api_key="AIzaTestKey123",
+        auth_secret_key="a-very-strong-production-secret-key-at-least-32-chars",
+        cors_origins='["https://resume.example.com"]',
+    )
+    valid_prod.validate_runtime_security()
+
+
+def test_redact_secrets_masks_jwts_and_passwords() -> None:
+    payload = {
+        "password": "MySecretPassword123!",
+        "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMifQ.sigvalue123",
+    }
+    redacted = redact_secrets(payload)
+    assert redacted["password"] == "[REDACTED]"
+    assert "eyJ" not in str(redacted["token"])
