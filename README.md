@@ -4,10 +4,10 @@ A locally hosted, AI-powered Resume Analysis and Optimization Platform built wit
 
 ## Overview
 
-Resume Optimizer transforms existing resumes (PDF, DOCX, TXT, Markdown, and scanned PDFs via OCR) into competitive, ATS-friendly resumes through a transparent, evidence-based workflow:
+Resume Optimizer transforms existing resumes (PDF, DOCX, TXT, Markdown, and scanned PDFs via OCR) into competitive, ATS-friendly resumes through an evidence-based workflow:
 
 1. **Upload & Parse** — Extract resume sections into validated structured JSON with column-aware PDF parsing, OCR fallback, and manual editing.
-2. **Analyze** — Combine deterministic rules, spaCy NLP, and Gemini deep reasoning (`gemini-4-hydrogen`) to identify strengths, weaknesses, and missing details.
+2. **Analyze** — Combine deterministic checks, spaCy NLP, and Gemini reasoning (`gemini-4-hydrogen`) to identify strengths, weaknesses, and missing details.
 3. **Score** — Evaluate the resume out of 100 across 9 canonical categories (`gemini-decision-1`) from ATS Specialist, Technical Recruiter, and Hiring Manager perspectives.
 4. **Interactive Feedback** — Answer targeted questions in small batches (`gemini-3.8-flash`) and approve, modify, or reject improvement proposals without fabricating claims.
 5. **Job Description Matching (Optional)** — Compare verified experience against a target job description (`gemini-3.8-flash`) with a separate alignment score and unmentioned-skill confirmation gate.
@@ -31,68 +31,150 @@ All product requirements, architecture conventions, and phase specifications liv
 - [09-FINAL-EVALUATION.md](docs/09-FINAL-EVALUATION.md) — Before/after evaluation on generated PDFs
 - [10-TESTING-AND-RELEASE.md](docs/10-TESTING-AND-RELEASE.md) — Pytest, Vitest, Playwright E2E, security, and release checklist
 
-## Prerequisites
+---
 
-- **Python** `3.11+` (`3.12` tested)
-- **Node.js** `20+` and `npm`
-- **Google Chrome / Chromium** (for Playwright E2E checks)
-- **System Dependencies:**
-  - `tesseract-ocr` (for scanned PDF OCR fallback)
-  - WeasyPrint native libraries (`libpango-1.0-0`, `libpangocairo-1.0-0`, `libcairo2`, `libgdk-pixbuf-2.0-0`, `libffi-dev`)
-  - spaCy English model (`en_core_web_sm`)
-- **Google Gemini API Key** configured via `GEMINI_API_KEY` in backend `.env` (strictly backend-only; never exposed to frontend)
+## 1. What You Need Before Starting (Prerequisites)
 
-## Google Gemini API Configuration & Task Routing
+Ensure the following tools and system libraries are installed before setting up the project:
 
-Configure `.env` (or `backend/.env`) from `.env.example`:
+### Software Runtimes
+- **Python 3.11+** (`3.12` tested) and [`uv`](https://docs.astral.sh/uv/) (or standard `python3 -m venv` + `pip`)
+- **Node.js 20+** and **npm**
+- **Google Gemini API Key** (`GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/)) — required for AI parsing, analysis, scoring, feedback, JD matching, rewriting, and final evaluation
+- **Google Chrome / Chromium** (optional; used for running Playwright browser E2E tests)
 
-- `GEMINI_API_KEY`: Your Google Gemini API key (leave empty when running offline deterministic/mocked tests)
-- `GEMINI_DEFAULT_MODEL`: Default fallback model (`gemini-3.5-flash-lite`)
+### OS Native Dependencies (Linux / Ubuntu / Debian)
+Install native libraries required for WeasyPrint PDF rendering and Tesseract scanned-PDF OCR:
 
-| Task | Env Variable | Default Model | Default Temperature | Purpose |
-| :--- | :--- | :--- | :---: | :--- |
-| **Extraction** | `GEMINI_EXTRACTION_MODEL` | `gemini-3.5-flash-lite` | `0.0` | Fast Resume/JD parsing with `response_mime_type="application/json"` & `response_schema` |
-| **JD Matching** | `GEMINI_JD_MATCHING_MODEL` | `gemini-3.8-flash` | `0.2` | Analytical comparison between verified profile & JD requirements |
-| **Analysis** | `GEMINI_ANALYSIS_MODEL` | `gemini-4-hydrogen` | `1.0` | Deep profile synthesis, red-flag detection & domain alignment |
-| **Scoring** | `GEMINI_SCORING_MODEL` | `gemini-decision-1` | `0.0` | High-limit rubric scoring (`0–100`) across 9 categories |
-| **Evaluation** | `GEMINI_EVALUATION_MODEL` | `gemini-4-hydrogen` | `1.0` | Final PDF re-evaluation & conflicting-signal synthesis |
-| **Feedback** | `GEMINI_FEEDBACK_MODEL` | `gemini-3.8-flash` | `0.2` | Targeted missing-context questions & structured proposals |
-| **Rewrite** | `GEMINI_REWRITE_MODEL` | `gemini-4-hydrogen` | `1.0` | Tailored resume rewriting with strict no-fabrication `system_instruction` |
+```bash
+sudo apt-get update
+sudo apt-get install -y \
+  tesseract-ocr \
+  libpango-1.0-0 \
+  libpangocairo-1.0-0 \
+  libcairo2 \
+  libgdk-pixbuf-2.0-0 \
+  libffi-dev
+```
 
-## Privacy & Local Storage Disclosure
+- **`libpango-*` / `libcairo2` / `libgdk-pixbuf-*` / `libffi-dev`:** Required by WeasyPrint to generate PDFs. Font assets (`Inter`, `Lato`, `Liberation Sans`, `Liberation Serif`) are already bundled locally under `backend/app/assets/fonts/`.
+- **`tesseract-ocr`:** Optional unless uploading scanned/image-only PDFs; selectable-text PDF, DOCX, TXT, and MD files work without it.
+
+---
+
+## 2. How to Set Configurations (`.env`)
+
+Configuration is loaded automatically from `.env` at the repository root (or `backend/.env`) using Pydantic Settings.
+
+Create your local `.env` file from the template:
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and configure the following variables:
+
+### Required AI Secret
+```env
+GEMINI_API_KEY="AIza..."
+```
+> Keep `GEMINI_API_KEY` strictly in `.env` on the backend. It is never exposed to the browser, API responses, or logs.
+
+### Server, CORS, Database & Storage
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `HOST` / `PORT` | `0.0.0.0` / `8000` | FastAPI listen address & port |
+| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Allowed frontend origins (comma-separated or JSON array) |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./data/resume_optimizer.db` | Local SQLite database path |
+| `STORAGE_PATH` | `./storage` | Local directory for uploads and generated PDFs |
+| `MAX_FILE_SIZE_MB` | `10` | Maximum allowed resume/JD upload size in MB |
+
+### Google Gemini Task Models & Temperatures
+Any blank task variable falls back to `GEMINI_DEFAULT_MODEL` (`gemini-3.5-flash-lite`):
+
+| Task | Model Env Variable | Default Model | Temp Variable | Default Temp | Purpose |
+| :--- | :--- | :--- | :--- | :---: | :--- |
+| **Extraction** | `GEMINI_EXTRACTION_MODEL` | `gemini-3.5-flash-lite` | `AI_TEMPERATURE_EXTRACTION` | `0.0` | Fast Resume/JD parsing (`response_mime_type="application/json"` + `response_schema`) |
+| **JD Matching** | `GEMINI_JD_MATCHING_MODEL` | `gemini-3.8-flash` | `AI_TEMPERATURE_JD_MATCHING` | `0.2` | Analytical comparison between verified profile & JD requirements |
+| **Analysis** | `GEMINI_ANALYSIS_MODEL` | `gemini-4-hydrogen` | `AI_TEMPERATURE_ANALYSIS` | `1.0` | Deep profile synthesis, red-flag detection & domain alignment |
+| **Scoring** | `GEMINI_SCORING_MODEL` | `gemini-decision-1` | `AI_TEMPERATURE_SCORING` | `0.0` | High-limit rubric scoring (`0–100`) across 9 categories |
+| **Evaluation** | `GEMINI_EVALUATION_MODEL` | `gemini-4-hydrogen` | `AI_TEMPERATURE_EVALUATION` | `1.0` | Final PDF re-evaluation & conflicting-signal synthesis |
+| **Feedback** | `GEMINI_FEEDBACK_MODEL` | `gemini-3.8-flash` | `AI_TEMPERATURE_FEEDBACK` | `0.2` | Targeted missing-context questions & structured proposals |
+| **Rewrite** | `GEMINI_REWRITE_MODEL` | `gemini-4-hydrogen` | `AI_TEMPERATURE_REWRITE` | `1.0` | Tailored resume rewriting with strict no-fabrication `system_instruction` |
+
+---
+
+## 3. First-Time Setup (One-Time Installation)
+
+### Backend Setup
+From the repository root:
+
+```bash
+cd backend
+
+# 1. Create Python 3.12 virtual environment and install backend + dev dependencies
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -e ".[dev]"
+
+# 2. Install spaCy English NLP model
+uv pip install --python .venv/bin/python \
+  https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+
+# 3. Run Alembic migrations to initialize the SQLite database
+.venv/bin/alembic upgrade head
+```
+
+*(Without `uv`, you can use `python3 -m venv .venv`, `.venv/bin/pip install -e ".[dev]"`, and `.venv/bin/pip install <spacy-wheel-url>`.)*
+
+### Frontend Setup
+From the repository root:
+
+```bash
+cd frontend
+npm install
+```
+
+---
+
+## 4. How to Run the Application
+
+Run the backend API server and the Vite React frontend in two separate terminals from the repository root:
+
+### Terminal 1 — Start Backend (Port `8000`)
+```bash
+cd backend
+.venv/bin/uvicorn app.main:app --reload --port 8000
+```
+- API root: `http://127.0.0.1:8000/api/v1`
+- Interactive Swagger docs: `http://127.0.0.1:8000/docs`
+- Health check endpoint: `http://127.0.0.1:8000/api/v1/health`
+
+### Terminal 2 — Start Frontend (Port `5173`)
+```bash
+cd frontend
+npm run dev
+```
+- Application UI: `http://localhost:5173`
+- Vite automatically proxies `/api/*` requests to `http://127.0.0.1:8000` (configurable via `VITE_API_PROXY_TARGET`).
+
+### Verify Startup
+1. Open `http://localhost:5173` in your browser.
+2. Navigate to **Settings & AI** (`/settings`) in the sidebar.
+3. Confirm **SQLite Database**, **SQLite Foreign Keys**, **WeasyPrint PDF Engine**, and **spaCy NLP Model** show **Ready**.
+4. Click **Test Gemini Connection** to confirm your `GEMINI_API_KEY` and model configuration respond cleanly.
+
+---
+
+## 5. Privacy & Local Storage Disclosure
 
 - Original uploaded resumes, parsed structures, rewritten versions, evaluations, and generated PDFs stay on local disk (`storage/`, `data/`) and SQLite.
 - `storage/` is never mounted as a static web directory; file downloads use UUID-scoped API routes with filename sanitization and path-traversal protection.
 - Raw resume binaries are **never** uploaded to Google Gemini; only required extracted text is transmitted after an explicit user privacy acknowledgment, with contact PII (`email`, `phone`) masked by default and restored locally.
 - Deleting a project removes all SQLite records (via cascade delete) and purges `storage/projects/{project_id}/`.
 
-## Local Development Setup
+---
 
-1. **Configure environment variables:**
-   ```bash
-   cp .env.example .env
-   # Set GEMINI_API_KEY and optional model overrides in .env
-   ```
-
-2. **Backend (FastAPI + SQLite + Alembic):**
-   ```bash
-   cd backend
-   uv venv --python 3.12 .venv
-   uv pip install --python .venv/bin/python -e ".[dev]"
-   uv pip install --python .venv/bin/python https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
-   .venv/bin/alembic upgrade head
-   .venv/bin/uvicorn app.main:app --reload --port 8000
-   ```
-
-3. **Frontend (Vite + React + TypeScript):**
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
-   Open `http://localhost:5173`.
-
-## Automated Testing & Verification
+## 6. Automated Testing & Verification
 
 ```bash
 # 1. Backend unit, API integration, security & performance suite + static checks
@@ -115,13 +197,17 @@ cd frontend
 npm run test:e2e
 ```
 
-## Troubleshooting
+---
+
+## 7. Troubleshooting
 
 - **Pydantic Settings `SettingsError: error parsing value for field "cors_origins"`:**
-  Use comma-separated origins in `.env` (for example `CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173`); avoid inline shell comments without quoting.
+  Use comma-separated origins in `.env` (for example `CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173`); avoid inline shell comments on the same line without quotes.
+- **Database table missing (`no such table: resume_projects`):**
+  Run `cd backend && .venv/bin/alembic upgrade head` before launching Uvicorn.
 - **Tesseract OCR notice (`Tesseract OCR binary not detected`):**
   Install `tesseract-ocr` (`sudo apt-get install tesseract-ocr`) if you need OCR for image-only/scanned PDFs; selectable-text PDF, DOCX, TXT, and MD uploads continue working without Tesseract.
 - **WeasyPrint font or library errors:**
-  Install native Pango/Cairo packages (`libpango-1.0-0 libpangocairo-1.0-0 libcairo2 libgdk-pixbuf-2.0-0`). Font assets (`Inter`, `Lato`, `Liberation Sans`, `Liberation Serif`) are already bundled locally under `backend/app/assets/fonts/`.
+  Install native Pango/Cairo packages (`libpango-1.0-0 libpangocairo-1.0-0 libcairo2 libgdk-pixbuf-2.0-0 libffi-dev`). Font assets (`Inter`, `Lato`, `Liberation Sans`, `Liberation Serif`) are already bundled locally under `backend/app/assets/fonts/`.
 - **Gemini `429` quota/rate limits or `401`/`403` auth errors:**
-  The centralized `GeminiClient` + `AIRouter` automatically retries transient `429`/`503` errors with exponential backoff and surfaces actionable structured error banners in the UI. Verify `GEMINI_API_KEY` via **Settings & AI -> Test Gemini Connection**.
+  The centralized `GeminiClient` + `AIRouter` automatically retries transient `429`/`503` errors with exponential backoff and surfaces actionable structured error banners in the UI. Verify `GEMINI_API_KEY` in `.env` and test via **Settings & AI -> Test Gemini Connection**.
