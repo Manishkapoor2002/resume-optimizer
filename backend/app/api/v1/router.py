@@ -9,6 +9,7 @@ from app.api.v1.routes import (
     jobs,
     projects,
     resumes,
+    rewrite,
     scoring,
     settings,
 )
@@ -21,4 +22,5 @@ api_router.include_router(analysis.router)
 api_router.include_router(scoring.router)
 api_router.include_router(feedback.router)
 api_router.include_router(jobs.router)
+api_router.include_router(rewrite.router)
 api_router.include_router(settings.router)
