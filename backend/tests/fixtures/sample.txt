@@ -1,0 +1,16 @@
+Alex Rivera
+alex.rivera@example.com | +1-555-310-9988 | Austin, TX
+
+PROFESSIONAL SUMMARY
+Senior Software Engineer with 7 years building Python, FastAPI, PostgreSQL, and React platforms.
+
+EXPERIENCE
+Senior Software Engineer - CloudScale Inc (2021-01 - Present)
+- Cut backend API p95 latency by 45% across 15,000 requests per second using Redis caching.
+- Built automated CI/CD checks reducing production rollback incidents by 60%.
+
+TECHNICAL SKILLS
+Python, FastAPI, TypeScript, React, PostgreSQL, Redis, Docker, Kubernetes
+
+EDUCATION
+B.S. Computer Science - University of Texas at Austin (2018)
