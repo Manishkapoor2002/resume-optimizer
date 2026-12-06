@@ -72,53 +72,70 @@ export function AppShell({ health, children }: AppShellProps) {
           })}
         </nav>
 
-        <div className="space-y-3 border-t border-border/80 p-4 text-xs text-muted-foreground">
-          {themeCtx ? (
-            <button
-              type="button"
-              onClick={themeCtx.toggleTheme}
-              aria-label={themeCtx.theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              className="flex w-full items-center justify-between rounded-md border border-border/80 bg-background/70 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              <span>Appearance</span>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
-                {themeCtx.theme === "dark" ? (
-                  <>
-                    <Moon className="h-3.5 w-3.5" /> Dark
-                  </>
-                ) : (
-                  <>
-                    <Sun className="h-3.5 w-3.5" /> Light
-                  </>
-                )}
-              </span>
-            </button>
-          ) : null}
-          <div>
-            <p className="font-medium text-foreground">Local-First Architecture</p>
-            <p className="mt-1 leading-relaxed">
-              Source files remain on disk; extracted text routes to Gemini only on explicit confirmation.
-            </p>
-          </div>
+        <div className="border-t border-border/80 p-4 text-xs text-muted-foreground">
+          <p className="font-medium text-foreground">Local-First Architecture</p>
+          <p className="mt-1 leading-relaxed">
+            Source files remain on disk; extracted text routes to Gemini only on explicit confirmation.
+          </p>
         </div>
       </aside>
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
+        {/* Desktop Top Utility Bar with Dark Mode Toggle */}
+        <header className="hidden h-14 items-center justify-between border-b border-border/80 bg-card/85 px-8 backdrop-blur-sm md:flex">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+            Resume Optimization Studio
+          </p>
+          {themeCtx ? (
+            <button
+              type="button"
+              onClick={themeCtx.toggleTheme}
+              aria-pressed={themeCtx.theme === "dark"}
+              aria-label={themeCtx.theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-[transform,background-color,border-color] duration-150 hover:bg-muted active:scale-[0.98]"
+            >
+              {themeCtx.theme === "dark" ? (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                  <span>Light Mode</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-primary" />
+                  <span>Dark Mode</span>
+                </>
+              )}
+            </button>
+          ) : null}
+        </header>
+
+        {/* Mobile Header */}
         <header className="flex h-16 items-center justify-between border-b border-border/80 bg-card px-4 md:hidden">
           <Link to="/" className="flex items-center gap-2 font-display font-semibold tracking-tight text-foreground">
             <BrandMark />
             <span>Resume Optimizer</span>
           </Link>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             {themeCtx ? (
               <button
                 type="button"
                 onClick={themeCtx.toggleTheme}
+                aria-pressed={themeCtx.theme === "dark"}
                 aria-label={themeCtx.theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-                className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-accent"
               >
-                {themeCtx.theme === "dark" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+                {themeCtx.theme === "dark" ? (
+                  <>
+                    <Sun className="h-3.5 w-3.5 text-amber-400" />
+                    <span>Light</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="h-3.5 w-3.5 text-primary" />
+                    <span>Dark</span>
+                  </>
+                )}
               </button>
             ) : null}
             <button

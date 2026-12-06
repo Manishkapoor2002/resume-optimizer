@@ -49,7 +49,7 @@ export function ResumePreviewPane({ projectId, document }: ResumePreviewPaneProp
       </CardHeader>
       <CardContent className="flex-1">
         {meta && meta.warnings.length > 0 ? (
-          <div className="mb-3 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
+          <div className="mb-3 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
             {meta.warnings.join(" ")}
           </div>
         ) : null}

@@ -97,10 +97,10 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
       {testResult ? (
         <div
           role="status"
-          className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+          className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-200"
         >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             <span>
               {testResult.message} ({testResult.latency_ms} ms, {testResult.total_tokens} tokens)
             </span>

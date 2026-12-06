@@ -334,7 +334,7 @@ export function JobMatchingWorkspace({
 
               {/* Unmentioned Skill Confirmation */}
               {unmentionedReqs.length > 0 ? (
-                <div className="space-y-3 rounded-md border border-blue-200 bg-blue-50/40 p-4">
+                <div className="space-y-3 rounded-md border border-blue-200 bg-blue-50/40 p-4 dark:border-blue-900/70 dark:bg-blue-950/30">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-sm font-semibold text-foreground">

@@ -5,6 +5,7 @@
 @layer base {
   /* Design tokens calibrated to WCAG AA/AAA contrast (see src/styles/tokens.json) */
   :root {
+    color-scheme: light;
     --background: 220 27% 98%;
     --foreground: 240 6% 10%;
     --card: 0 0% 100%;
@@ -26,6 +27,7 @@
   }
 
   .dark {
+    color-scheme: dark;
     --background: 240 10% 4%;
     --foreground: 240 5% 96%;
     --card: 240 9% 9%;

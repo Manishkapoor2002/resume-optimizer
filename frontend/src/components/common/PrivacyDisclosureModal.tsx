@@ -23,8 +23,8 @@ export function PrivacyDisclosureModal({
       description="Review how your resume data is handled before running AI features."
     >
       <div className="space-y-3 text-sm text-muted-foreground">
-        <div className="flex items-start gap-2.5 rounded-md border border-blue-200 bg-blue-50 p-3 text-blue-900">
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+        <div className="flex items-start gap-2.5 rounded-md border border-blue-200 bg-blue-50 p-3 text-blue-900 dark:border-blue-900/70 dark:bg-blue-950/40 dark:text-blue-200">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
           <p>
             Your original resume files and generated PDFs stay stored locally on your machine.
             Original binary files are never uploaded to Google Gemini.

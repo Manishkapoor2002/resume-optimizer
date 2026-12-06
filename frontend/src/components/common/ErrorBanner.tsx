@@ -49,7 +49,7 @@ export function ErrorBanner({
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss error"
-            className="rounded p-1 text-red-700 hover:bg-red-100"
+            className="rounded p-1 text-red-700 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-900/50"
           >
             <X className="h-4 w-4" />
           </button>

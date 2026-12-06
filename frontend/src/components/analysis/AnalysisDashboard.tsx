@@ -166,9 +166,14 @@ export function AnalysisDashboard({
                 </div>
                 {report.experience_summary.detected_gaps.length > 0 ? (
                   <div className="space-y-1.5">
-                    <p className="text-xs font-semibold text-amber-800">Detected Timeline Gaps</p>
+                    <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                      Detected Timeline Gaps
+                    </p>
                     {report.experience_summary.detected_gaps.map((gap, i) => (
-                      <p key={i} className="rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
+                      <p
+                        key={i}
+                        className="rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
+                      >
                         {gap.from_date} → {gap.to_date} ({gap.duration_months} mo): {gap.note}
                       </p>
                     ))}
@@ -198,7 +203,7 @@ export function AnalysisDashboard({
                 {report.technical_competencies.skills_listed_without_experience_evidence.length >
                 0 ? (
                   <div>
-                    <p className="mb-1.5 font-semibold text-amber-800">
+                    <p className="mb-1.5 font-semibold text-amber-800 dark:text-amber-300">
                       Listed Without Experience Evidence
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -243,7 +248,10 @@ export function AnalysisDashboard({
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 {report.strengths.map((item) => (
-                  <div key={item.id} className="rounded-md border border-emerald-200 bg-emerald-50/40 p-3">
+                  <div
+                    key={item.id}
+                    className="rounded-md border border-emerald-200 bg-emerald-50/40 p-3 dark:border-emerald-800/70 dark:bg-emerald-950/35"
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <p className="font-semibold text-foreground">{item.title}</p>
                       <Badge variant="outline" className="text-[10px]">

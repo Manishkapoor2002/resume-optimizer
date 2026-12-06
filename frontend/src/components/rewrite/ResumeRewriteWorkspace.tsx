@@ -411,15 +411,15 @@ export function ResumeRewriteWorkspace({
                       <Badge variant="outline">
                         {chg.section} • {chg.item_id}
                       </Badge>
-                      <span className="text-emerald-700">{chg.improvement_achieved}</span>
+                      <span className="text-emerald-700 dark:text-emerald-300">{chg.improvement_achieved}</span>
                     </div>
                     <div className="grid gap-2 md:grid-cols-2">
                       <div className="rounded bg-muted/40 p-2">
                         <span className="font-semibold text-muted-foreground">Original: </span>
                         {chg.original_content}
                       </div>
-                      <div className="rounded bg-emerald-50/50 p-2">
-                        <span className="font-semibold text-emerald-800">Revised: </span>
+                      <div className="rounded bg-emerald-50/50 p-2 dark:bg-emerald-950/35">
+                        <span className="font-semibold text-emerald-800 dark:text-emerald-300">Revised: </span>
                         {chg.revised_content}
                       </div>
                     </div>

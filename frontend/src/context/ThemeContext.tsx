@@ -7,9 +7,16 @@ function resolveInitialTheme(): ThemeMode {
   if (typeof window === "undefined") {
     return "light";
   }
-  const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-  if (stored === "light" || stored === "dark") {
-    return stored;
+  try {
+    const storage = window.localStorage;
+    if (storage && typeof storage.getItem === "function") {
+      const stored = storage.getItem(THEME_STORAGE_KEY);
+      if (stored === "light" || stored === "dark") {
+        return stored;
+      }
+    }
+  } catch {
+    // Ignore storage access failures in restricted contexts
   }
   return "light";
 }
@@ -24,7 +31,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } else {
       root.classList.remove("dark");
     }
-    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    try {
+      const storage = window.localStorage;
+      if (storage && typeof storage.setItem === "function") {
+        storage.setItem(THEME_STORAGE_KEY, theme);
+      }
+    } catch {
+      // Ignore storage persistence failures in restricted contexts
+    }
   }, [theme]);
 
   const setTheme = React.useCallback((next: ThemeMode) => {
