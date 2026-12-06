@@ -49,7 +49,7 @@ export function ResumePreviewPane({ projectId, document }: ResumePreviewPaneProp
       </CardHeader>
       <CardContent className="flex-1">
         {meta && meta.warnings.length > 0 ? (
-          <div className="mb-3 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+          <div className="mb-3 rounded-2xl border border-amber-500/25 bg-amber-500/[0.1] p-2.5 text-xs text-amber-900 backdrop-blur-sm dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-200">
             {meta.warnings.join(" ")}
           </div>
         ) : null}
@@ -58,10 +58,10 @@ export function ResumePreviewPane({ projectId, document }: ResumePreviewPaneProp
           <iframe
             title="Uploaded Resume PDF Preview"
             src={previewUrl}
-            className="h-[640px] w-full rounded-md border bg-muted"
+            className="h-[640px] w-full rounded-2xl border border-border/70 bg-white/50 dark:bg-black/20"
           />
         ) : (
-          <pre className="h-[640px] overflow-auto whitespace-pre-wrap rounded-md border bg-muted/40 p-4 font-mono text-xs leading-relaxed text-foreground">
+          <pre className="glass-subtle h-[640px] overflow-auto whitespace-pre-wrap rounded-2xl p-4 font-mono text-xs leading-relaxed text-foreground">
             {textPreview}
           </pre>
         )}

@@ -99,15 +99,19 @@ export function ResumeUploadZone({ projectId, onUploaded }: ResumeUploadZoneProp
         onDragLeave={() => setIsDragging(false)}
         onDrop={onDrop}
         className={cn(
-          "flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-8 text-center transition-colors",
-          isDragging ? "border-primary bg-primary/5" : "border-border bg-card hover:bg-muted/30"
+          "glass-subtle flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-9 text-center transition-[transform,border-color,background-color,box-shadow] duration-300 ease-apple-spring",
+          isDragging
+            ? "scale-[1.01] border-primary bg-primary/[0.08] shadow-[0_12px_32px_-12px_hsl(var(--primary)/0.35)]"
+            : "border-border/80 hover:border-primary/40 hover:bg-white/60 dark:hover:bg-white/[0.06]"
         )}
       >
-        <UploadCloud className="h-10 w-10 text-primary" />
-        <p className="mt-3 text-sm font-semibold text-foreground">
+        <span className="glass-surface flex h-14 w-14 items-center justify-center rounded-2xl text-primary transition-transform duration-300 ease-apple-spring">
+          <UploadCloud className="h-7 w-7" />
+        </span>
+        <p className="mt-4 text-sm font-semibold text-foreground">
           Drag and drop your resume here
         </p>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="mt-1 max-w-[46ch] text-xs leading-relaxed text-muted-foreground">
           Supports PDF (including scanned PDFs via OCR), DOCX, TXT, and Markdown up to 10 MB.
         </p>
 
@@ -121,7 +125,7 @@ export function ResumeUploadZone({ projectId, onUploaded }: ResumeUploadZoneProp
         />
 
         <Button
-          className="mt-4"
+          className="mt-5"
           variant="outline"
           disabled={uploading}
           onClick={() => inputRef.current?.click()}
@@ -134,7 +138,7 @@ export function ResumeUploadZone({ projectId, onUploaded }: ResumeUploadZoneProp
           <div className="mt-4 w-full max-w-xs">
             <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
               <div
-                className="h-full bg-primary transition-all"
+                className="h-full rounded-full bg-primary transition-[width] duration-300 ease-apple-spring"
                 style={{ width: `${progress}%` }}
               />
             </div>

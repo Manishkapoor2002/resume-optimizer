@@ -36,13 +36,13 @@ export function WorkflowStepper({
   const currentIndex = WORKFLOW_STAGES.findIndex((stage) => stage.key === currentStage);
 
   return (
-    <div aria-label="Workflow progress" className="rounded-xl border border-border/85 bg-card p-5">
+    <div aria-label="Workflow progress" className="glass-surface rounded-3xl p-5 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <h2 className="font-display text-sm font-semibold text-foreground">
             Optimization Workflow
           </h2>
-          <span className="font-mono text-xs text-muted-foreground tabular-nums">
+          <span className="glass-subtle rounded-full px-2.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
             {String(Math.max(currentIndex + 1, 1)).padStart(2, "0")}/{WORKFLOW_STAGES.length}
           </span>
         </div>
@@ -52,7 +52,7 @@ export function WorkflowStepper({
         </div>
       </div>
 
-      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-5 lg:grid-cols-10">
+      <ol className="grid grid-cols-2 gap-2.5 sm:grid-cols-5 lg:grid-cols-10">
         {WORKFLOW_STAGES.map((stage, idx) => {
           const isCompleted = idx < currentIndex;
           const isCurrent = idx === currentIndex;
@@ -64,11 +64,14 @@ export function WorkflowStepper({
             <li
               key={stage.key}
               className={cn(
-                "flex flex-col gap-1.5 rounded-lg border p-2.5 text-xs transition-colors",
-                isCurrent && "border-primary bg-primary/10 font-medium text-primary",
+                "flex flex-col gap-1.5 rounded-2xl border p-2.5 text-xs transition-[transform,background-color,border-color,box-shadow] duration-200 ease-apple-spring",
+                isCurrent &&
+                  "border-primary/50 bg-primary/[0.1] font-medium text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_4px_14px_-6px_hsl(var(--primary)/0.35)] ring-2 ring-primary/15 dark:bg-primary/20 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]",
                 isCompleted &&
-                  "border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300",
-                !isCurrent && !isCompleted && "border-border/70 bg-muted/40 text-muted-foreground"
+                  "border-emerald-500/25 bg-emerald-500/[0.08] text-emerald-800 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300",
+                !isCurrent &&
+                  !isCompleted &&
+                  "glass-subtle border-border/60 text-muted-foreground"
               )}
             >
               <div className="flex items-center justify-between">

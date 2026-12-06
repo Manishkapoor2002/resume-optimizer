@@ -21,7 +21,7 @@ export function ErrorBanner({
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-red-200/90 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+      className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-red-500/25 bg-red-500/[0.1] px-4 py-3 text-sm text-red-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] backdrop-blur-md motion-safe:animate-fade-up dark:border-red-400/25 dark:bg-red-500/15 dark:text-red-200 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
     >
       <div className="flex items-start gap-2.5">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
@@ -49,7 +49,7 @@ export function ErrorBanner({
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss error"
-            className="rounded p-1 text-red-700 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-900/50"
+            className="rounded-full p-1 text-red-700 transition-colors hover:bg-red-500/15 dark:text-red-300 dark:hover:bg-red-400/20"
           >
             <X className="h-4 w-4" />
           </button>

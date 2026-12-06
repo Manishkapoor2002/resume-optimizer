@@ -75,10 +75,12 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Settings & System Capabilities</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+    <div className="space-y-6 motion-safe:animate-fade-up">
+      <div className="space-y-1.5">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground">
+          Settings & System Capabilities
+        </h1>
+        <p className="max-w-[65ch] text-sm leading-relaxed text-muted-foreground">
           Inspect backend Google Gemini API configuration, per-task model routing, and native
           document dependencies. API keys remain strictly server-side.
         </p>
@@ -97,18 +99,18 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
       {testResult ? (
         <div
           role="status"
-          className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-200"
+          className="flex items-center justify-between rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900 backdrop-blur-md motion-safe:animate-fade-up dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-200"
         >
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            <span>
+            <span className="tabular-nums">
               {testResult.message} ({testResult.latency_ms} ms, {testResult.total_tokens} tokens)
             </span>
           </div>
         </div>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-5 md:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Google Gemini API Connection</CardTitle>
@@ -116,7 +118,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
               Configured in backend <code>.env</code> and never exposed to the browser.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4 text-sm">
+          <CardContent className="space-y-3.5 text-sm">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">API Key Status</span>
               {registry?.api_key_configured ? (
@@ -135,11 +137,11 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Timeout / Max Retries</span>
-              <span>
+              <span className="font-mono text-xs tabular-nums">
                 {registry?.timeout_seconds}s / {registry?.max_retries}
               </span>
             </div>
-            <Button onClick={handleTestConnection} disabled={testing} className="w-full">
+            <Button onClick={handleTestConnection} disabled={testing} className="mt-2 w-full">
               <PlugZap className="h-4 w-4" />
               {testing ? "Testing Gemini API..." : "Test Gemini Connection"}
             </Button>
@@ -161,14 +163,17 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
               { label: "WeasyPrint PDF Engine", ok: health?.capabilities.weasyprint_available ?? false },
               { label: "spaCy NLP Model", ok: health?.capabilities.spacy_model_loaded ?? false },
             ].map((item) => (
-              <div key={item.label} className="flex items-center justify-between">
+              <div
+                key={item.label}
+                className="glass-subtle flex items-center justify-between rounded-2xl px-3.5 py-2.5"
+              >
                 <span className="text-muted-foreground">{item.label}</span>
                 {item.ok ? (
-                  <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-4 w-4" /> Ready
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 font-medium text-amber-700">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-300">
                     <XCircle className="h-4 w-4" /> Unavailable
                   </span>
                 )}
@@ -192,26 +197,31 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b text-xs uppercase text-muted-foreground">
-                  <th className="py-2 pr-4">Task</th>
-                  <th className="py-2 pr-4">Resolved Model</th>
-                  <th className="py-2 pr-4">Source</th>
-                  <th className="py-2">Temperature</th>
+                <tr className="border-b border-border/60 text-xs font-medium text-muted-foreground">
+                  <th className="py-2.5 pr-4">Task</th>
+                  <th className="py-2.5 pr-4">Resolved Model</th>
+                  <th className="py-2.5 pr-4">Source</th>
+                  <th className="py-2.5">Temperature</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-border/40">
                 {registry?.tasks.map((task) => (
-                  <tr key={task.task} className="border-b last:border-0">
-                    <td className="py-2.5 pr-4 font-medium capitalize">
+                  <tr
+                    key={task.task}
+                    className="transition-colors hover:bg-white/40 dark:hover:bg-white/[0.03]"
+                  >
+                    <td className="py-3 pr-4 font-medium capitalize">
                       {task.task.replace("_", " ")}
                     </td>
-                    <td className="py-2.5 pr-4 font-mono text-xs">{task.model}</td>
-                    <td className="py-2.5 pr-4">
+                    <td className="py-3 pr-4 font-mono text-xs">{task.model}</td>
+                    <td className="py-3 pr-4">
                       <Badge variant={task.is_override ? "default" : "secondary"}>
                         {task.is_override ? "Task Override" : "Default Fallback"}
                       </Badge>
                     </td>
-                    <td className="py-2.5 font-mono text-xs">{task.temperature.toFixed(1)}</td>
+                    <td className="py-3 font-mono text-xs tabular-nums">
+                      {task.temperature.toFixed(1)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

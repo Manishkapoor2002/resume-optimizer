@@ -257,7 +257,7 @@ export function ParsedResumeEditor({
           <textarea
             id="summary-input"
             rows={3}
-            className="w-full rounded-md border border-input bg-card p-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="glass-field w-full rounded-xl p-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
             placeholder="Professional summary..."
             value={draft.professional_summary ?? ""}
             onChange={(e) =>
@@ -281,7 +281,7 @@ export function ParsedResumeEditor({
             </Button>
           </div>
           {draft.experience.map((exp, idx) => (
-            <div key={exp.id} className="space-y-2.5 rounded-md border bg-muted/20 p-3">
+            <div key={exp.id} className="glass-subtle space-y-2.5 rounded-2xl p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-foreground">Role #{idx + 1}</span>
                 <Button
@@ -318,7 +318,7 @@ export function ParsedResumeEditor({
               <textarea
                 rows={3}
                 placeholder="Responsibilities & achievements (one per line)"
-                className="w-full rounded-md border border-input bg-card p-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="glass-field w-full rounded-xl p-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
                 value={[...exp.responsibilities, ...exp.achievements].join("\n")}
                 onChange={(e) =>
                   updateExperience(idx, {
@@ -381,7 +381,7 @@ export function ParsedResumeEditor({
             </Button>
           </div>
           {draft.projects.map((proj, idx) => (
-            <div key={proj.id} className="space-y-2 rounded-md border bg-muted/20 p-3">
+            <div key={proj.id} className="glass-subtle space-y-2.5 rounded-2xl p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <Input
                   placeholder="Project Name"
@@ -400,7 +400,7 @@ export function ParsedResumeEditor({
               <textarea
                 rows={2}
                 placeholder="Project highlights (one per line)"
-                className="w-full rounded-md border border-input bg-card p-2 text-xs"
+                className="glass-field w-full rounded-xl p-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
                 value={proj.highlights.join("\n")}
                 onChange={(e) =>
                   updateProject(idx, {
@@ -425,7 +425,7 @@ export function ParsedResumeEditor({
             </Button>
           </div>
           {draft.education.map((edu, idx) => (
-            <div key={edu.id} className="grid gap-2 rounded-md border bg-muted/20 p-3 sm:grid-cols-3">
+            <div key={edu.id} className="glass-subtle grid gap-2 rounded-2xl p-3.5 sm:grid-cols-3">
               <Input
                 placeholder="Institution"
                 value={edu.institution}

@@ -140,7 +140,7 @@ export function ExportWorkspace({
               <a
                 href={apiClient.getVersionMarkdownUrl(projectId, activeVersion.id)}
                 download={`resume_v${activeVersion.version_number}.md`}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-card px-3 text-xs font-medium hover:bg-muted"
+                className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
               >
                 <Download className="h-3.5 w-3.5" />
                 Download Markdown
@@ -179,7 +179,7 @@ export function ExportWorkspace({
               {!isApproved ? (
                 <div
                   role="status"
-                  className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
+                  className="flex items-center gap-2 rounded-2xl border border-amber-500/25 bg-amber-500/[0.1] px-3.5 py-2.5 text-xs text-amber-900 backdrop-blur-md dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-200"
                 >
                   <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                   <span>
@@ -203,7 +203,7 @@ export function ExportWorkspace({
                     aria-label="Resume Version"
                     value={selectedVersionId}
                     onChange={(e) => handleVersionChange(e.target.value)}
-                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs"
+                    className="glass-field h-10 w-full rounded-xl px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
                   >
                     {versions.map((ver) => (
                       <option key={ver.id} value={ver.id}>
@@ -225,7 +225,7 @@ export function ExportWorkspace({
                     aria-label="Page Size"
                     value={pageSize}
                     onChange={(e) => handlePageSizeChange(e.target.value as PageSize)}
-                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs"
+                    className="glass-field h-10 w-full rounded-xl px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
                   >
                     <option value="letter">US Letter (8.5 × 11 in)</option>
                     <option value="a4">A4 (210 × 297 mm)</option>
@@ -257,10 +257,10 @@ export function ExportWorkspace({
                         type="button"
                         onClick={() => handleSelectTemplate(tpl.id)}
                         className={cn(
-                          "rounded-lg border p-3 text-left transition-colors",
+                          "rounded-2xl border p-3.5 text-left transition-[transform,background-color,border-color,box-shadow] duration-200 ease-apple-spring active:scale-[0.99]",
                           selected
-                            ? "border-primary bg-primary/5 ring-1 ring-primary"
-                            : "bg-card hover:bg-muted/30"
+                            ? "border-primary/60 bg-primary/[0.08] ring-2 ring-primary/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] dark:bg-primary/15"
+                            : "glass-subtle border-border/60 hover:border-primary/30 hover:bg-white/75 dark:hover:bg-white/[0.08]"
                         )}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -359,7 +359,7 @@ export function ExportWorkspace({
                   <a
                     href={apiClient.getExportPdfUrl(projectId, activeExport.id, true)}
                     download
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-medium text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition-[transform,filter] duration-150 ease-apple-spring hover:brightness-105 active:scale-[0.97]"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Download PDF
@@ -367,7 +367,7 @@ export function ExportWorkspace({
                   <a
                     href={apiClient.getExportMarkdownUrl(projectId, activeExport.id)}
                     download
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-card px-3 text-xs font-medium hover:bg-muted"
+                    className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Download .md
@@ -384,10 +384,10 @@ export function ExportWorkspace({
                         type="button"
                         onClick={() => setSelectedExportId(exp.id)}
                         className={cn(
-                          "rounded border px-2 py-1 text-[11px]",
+                          "rounded-full border px-3 py-1 text-[11px] transition-colors",
                           exp.id === activeExport.id
-                            ? "border-primary bg-primary/5 font-medium"
-                            : "bg-muted/20"
+                            ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                            : "glass-subtle text-muted-foreground hover:text-foreground"
                         )}
                       >
                         Export #{exportsList.length - idx} ({exp.page_size.toUpperCase()})
@@ -397,7 +397,7 @@ export function ExportWorkspace({
                 ) : null}
 
                 {activeExport.qa_report ? (
-                  <div className="space-y-2 rounded-md border bg-muted/20 p-3 text-xs">
+                  <div className="glass-subtle space-y-2.5 rounded-2xl p-3.5 text-xs">
                     <div className="flex flex-wrap gap-2">
                       <Badge variant="outline">
                         Pages: {activeExport.qa_report.page_count}
@@ -413,8 +413,8 @@ export function ExportWorkspace({
                       </Badge>
                     </div>
                     {activeExport.qa_report.warnings.map((warn, idx) => (
-                      <p key={idx} className="flex items-start gap-1.5 text-amber-800">
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                      <p key={idx} className="flex items-start gap-1.5 text-amber-800 dark:text-amber-300">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                         <span>{warn}</span>
                       </p>
                     ))}
@@ -425,7 +425,7 @@ export function ExportWorkspace({
                     ))}
                     {activeExport.qa_report.warnings.length === 0 &&
                     activeExport.qa_report.errors.length === 0 ? (
-                      <p className="flex items-center gap-1.5 text-emerald-700">
+                      <p className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         All automated PDF layout, font embedding, and completeness checks passed.
                       </p>
@@ -436,7 +436,7 @@ export function ExportWorkspace({
                 <iframe
                   title="Generated PDF Preview"
                   src={apiClient.getExportPdfUrl(projectId, activeExport.id)}
-                  className="h-[420px] w-full rounded-md border bg-muted/10"
+                  className="h-[420px] w-full rounded-2xl border border-border/70 bg-white/50 dark:bg-black/20"
                 />
 
                 <div className="flex justify-end">

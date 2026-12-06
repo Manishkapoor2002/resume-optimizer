@@ -668,24 +668,26 @@ export function ProjectDetail() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 motion-safe:animate-fade-up">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <Link
             to="/"
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            className="glass-subtle inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             All Projects
           </Link>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">{project.title}</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-foreground">
+            {project.title}
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
             {project.target_role ? `Target role: ${project.target_role}` : "No target role specified"}
             {project.target_seniority ? ` • ${project.target_seniority}` : ""}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {document ? (
             <Button
               variant="outline"
@@ -697,7 +699,7 @@ export function ProjectDetail() {
             </Button>
           ) : null}
           {project.privacy_acknowledged_at ? (
-            <Badge variant="success" className="gap-1">
+            <Badge variant="success" className="gap-1 px-3 py-1">
               <CheckCircle2 className="h-3.5 w-3.5" />
               AI Privacy Acknowledged
             </Badge>
@@ -716,6 +718,32 @@ export function ProjectDetail() {
         isScoreStale={project.is_score_stale}
       />
 
+      {document && document.parsed_json ? (
+        <nav
+          aria-label="Workspace sections"
+          className="glass-surface flex flex-wrap items-center gap-1.5 rounded-full px-3 py-2"
+        >
+          {[
+            { id: "review-workspace", label: "Review" },
+            { id: "analysis-workspace", label: "Analysis" },
+            { id: "scoring-workspace", label: "Score" },
+            { id: "feedback-workspace", label: "Feedback" },
+            { id: "jobs-workspace", label: "Job Match" },
+            { id: "rewrite-workspace", label: "Rewrite" },
+            { id: "export-workspace", label: "Export PDF" },
+            { id: "evaluation-workspace", label: "Final Eval" },
+          ].map((section) => (
+            <a
+              key={section.id}
+              href={`#${section.id}`}
+              className="rounded-full px-3 py-1 text-xs font-medium text-muted-foreground transition-[background-color,color] duration-150 hover:bg-primary/10 hover:text-primary"
+            >
+              {section.label}
+            </a>
+          ))}
+        </nav>
+      ) : null}
+
       {actionError ? (
         <ErrorBanner
           code={actionError.code}
@@ -728,7 +756,7 @@ export function ProjectDetail() {
       {saveMessage ? (
         <div
           role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-200"
+          className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-900 backdrop-blur-md motion-safe:animate-fade-up dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-200"
         >
           {saveMessage}
         </div>
@@ -750,7 +778,7 @@ export function ProjectDetail() {
 
       {document && document.parsed_json ? (
         <>
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div id="review-workspace" className="grid gap-6 scroll-mt-24 lg:grid-cols-2">
             <ResumePreviewPane projectId={project.id} document={document} />
             <ParsedResumeEditor
               initialData={document.parsed_json}
@@ -762,62 +790,70 @@ export function ProjectDetail() {
             />
           </div>
 
-          <AnalysisDashboard
-            analysis={analysis}
-            initialTargetRole={project.target_role}
-            initialTargetSeniority={project.target_seniority}
-            running={runningAnalysis}
-            onRunAnalysis={(targetRole, targetSeniority) =>
-              requirePrivacyThen(
-                { type: "analysis", targetRole, targetSeniority },
-                () => executeAnalysis(project.id, targetRole, targetSeniority)
-              )
-            }
-          />
+          <div id="analysis-workspace" className="scroll-mt-24">
+            <AnalysisDashboard
+              analysis={analysis}
+              initialTargetRole={project.target_role}
+              initialTargetSeniority={project.target_seniority}
+              running={runningAnalysis}
+              onRunAnalysis={(targetRole, targetSeniority) =>
+                requirePrivacyThen(
+                  { type: "analysis", targetRole, targetSeniority },
+                  () => executeAnalysis(project.id, targetRole, targetSeniority)
+                )
+              }
+            />
+          </div>
 
-          <ScoringDashboard
-            score={score}
-            running={runningScoring}
-            onRunScoring={() =>
-              requirePrivacyThen({ type: "scoring" }, () => executeScoring(project.id))
-            }
-          />
+          <div id="scoring-workspace" className="scroll-mt-24">
+            <ScoringDashboard
+              score={score}
+              running={runningScoring}
+              onRunScoring={() =>
+                requirePrivacyThen({ type: "scoring" }, () => executeScoring(project.id))
+              }
+            />
+          </div>
 
-          <FeedbackWorkspace
-            feedback={feedback}
-            busy={feedbackBusy}
-            onGenerateQuestions={(followUp) =>
-              requirePrivacyThen(
-                { type: "feedback_questions", followUp },
-                () => executeFeedbackQuestions(project.id, followUp)
-              )
-            }
-            onSaveAnswers={handleSaveAnswers}
-            onGenerateProposals={() =>
-              requirePrivacyThen(
-                { type: "feedback_proposals" },
-                () => executeFeedbackProposals(project.id)
-              )
-            }
-            onSaveDecisions={handleSaveProposalDecisions}
-          />
+          <div id="feedback-workspace" className="scroll-mt-24">
+            <FeedbackWorkspace
+              feedback={feedback}
+              busy={feedbackBusy}
+              onGenerateQuestions={(followUp) =>
+                requirePrivacyThen(
+                  { type: "feedback_questions", followUp },
+                  () => executeFeedbackQuestions(project.id, followUp)
+                )
+              }
+              onSaveAnswers={handleSaveAnswers}
+              onGenerateProposals={() =>
+                requirePrivacyThen(
+                  { type: "feedback_proposals" },
+                  () => executeFeedbackProposals(project.id)
+                )
+              }
+              onSaveDecisions={handleSaveProposalDecisions}
+            />
+          </div>
 
-          <JobMatchingWorkspace
-            jobs={jobs}
-            busy={jobsBusy}
-            onCreatePastedJob={handleCreatePastedJob}
-            onUploadJobFile={handleUploadJobFile}
-            onAnalyzeJob={(jobId) =>
-              requirePrivacyThen(
-                { type: "job_analyze", jobId },
-                () => executeJobAnalyze(project.id, jobId)
-              )
-            }
-            onSaveConfirmations={handleSaveJobConfirmations}
-            onDeleteJob={handleDeleteJob}
-          />
+          <div id="jobs-workspace" className="scroll-mt-24">
+            <JobMatchingWorkspace
+              jobs={jobs}
+              busy={jobsBusy}
+              onCreatePastedJob={handleCreatePastedJob}
+              onUploadJobFile={handleUploadJobFile}
+              onAnalyzeJob={(jobId) =>
+                requirePrivacyThen(
+                  { type: "job_analyze", jobId },
+                  () => executeJobAnalyze(project.id, jobId)
+                )
+              }
+              onSaveConfirmations={handleSaveJobConfirmations}
+              onDeleteJob={handleDeleteJob}
+            />
+          </div>
 
-          <div id="rewrite-workspace">
+          <div id="rewrite-workspace" className="scroll-mt-24">
             <ResumeRewriteWorkspace
               versions={versions}
               jobs={jobs}
@@ -841,7 +877,7 @@ export function ProjectDetail() {
             />
           </div>
 
-          <div id="export-workspace">
+          <div id="export-workspace" className="scroll-mt-24">
             <ExportWorkspace
               projectId={project.id}
               versions={versions}
@@ -854,27 +890,29 @@ export function ProjectDetail() {
             />
           </div>
 
-          <FinalEvaluationDashboard
-            exportsList={exportsList}
-            evaluations={evaluations}
-            busy={evalBusy}
-            onRunEvaluation={(exportId) =>
-              requirePrivacyThen(
-                { type: "final_eval", exportId },
-                () => executeFinalEvaluation(project.id, exportId)
-              )
-            }
-            onReturnToRewriting={() => {
-              window.document
-                .getElementById("rewrite-workspace")
-                ?.scrollIntoView({ behavior: "smooth" });
-            }}
-            onAdjustTemplate={() => {
-              window.document
-                .getElementById("export-workspace")
-                ?.scrollIntoView({ behavior: "smooth" });
-            }}
-          />
+          <div id="evaluation-workspace" className="scroll-mt-24">
+            <FinalEvaluationDashboard
+              exportsList={exportsList}
+              evaluations={evaluations}
+              busy={evalBusy}
+              onRunEvaluation={(exportId) =>
+                requirePrivacyThen(
+                  { type: "final_eval", exportId },
+                  () => executeFinalEvaluation(project.id, exportId)
+                )
+              }
+              onReturnToRewriting={() => {
+                window.document
+                  .getElementById("rewrite-workspace")
+                  ?.scrollIntoView({ behavior: "smooth" });
+              }}
+              onAdjustTemplate={() => {
+                window.document
+                  .getElementById("export-workspace")
+                  ?.scrollIntoView({ behavior: "smooth" });
+              }}
+            />
+          </div>
         </>
       ) : null}
 

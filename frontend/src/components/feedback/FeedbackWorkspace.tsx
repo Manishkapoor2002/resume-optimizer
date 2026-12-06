@@ -123,7 +123,7 @@ export function FeedbackWorkspace({
         {questionDrafts.length > 0 ? (
           <CardContent className="space-y-4">
             {questionDrafts.map((q) => (
-              <div key={q.id} className="space-y-2 rounded-md border bg-muted/20 p-4 text-sm">
+              <div key={q.id} className="glass-subtle space-y-2.5 rounded-2xl p-4 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Badge variant="outline">Batch {q.batch_number}</Badge>
@@ -167,7 +167,7 @@ export function FeedbackWorkspace({
                         status: e.target.value.trim() ? "answered" : "pending",
                       })
                     }
-                    className="w-full rounded-md border border-input bg-card p-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+                    className="glass-field w-full rounded-xl p-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:opacity-60"
                   />
                   <Button
                     type="button"
@@ -262,11 +262,11 @@ export function FeedbackWorkspace({
                   </p>
 
                   <div className="grid gap-3 md:grid-cols-2">
-                    <div className="rounded border bg-muted/40 p-3">
+                    <div className="glass-subtle rounded-2xl p-3.5">
                       <p className="mb-1 font-semibold text-muted-foreground">Original</p>
                       <p className="text-foreground">{prop.original_content}</p>
                     </div>
-                    <div className="rounded border border-emerald-200 bg-emerald-50/40 p-3 dark:border-emerald-800/70 dark:bg-emerald-950/35">
+                    <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.08] p-3.5 backdrop-blur-sm dark:border-emerald-400/20 dark:bg-emerald-500/[0.1]">
                       <p className="mb-1 font-semibold text-emerald-800 dark:text-emerald-300">Recommended</p>
                       <p className="text-foreground">{prop.recommended_content}</p>
                     </div>
@@ -290,7 +290,7 @@ export function FeedbackWorkspace({
                             user_modified_content: e.target.value,
                           })
                         }
-                        className="w-full rounded-md border border-input bg-card p-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="glass-field w-full rounded-xl p-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
                       />
                     </div>
                   ) : null}

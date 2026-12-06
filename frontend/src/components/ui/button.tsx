@@ -3,23 +3,24 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[transform,background-color,border-color,color,box-shadow] duration-150 ease-out active:translate-y-[1px] active:scale-[0.985] motion-reduce:active:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition-[transform,background-color,border-color,color,box-shadow] duration-200 ease-apple-spring active:scale-[0.97] motion-reduce:active:transform-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:pointer-events-none disabled:opacity-45",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-[0_1px_2px_rgba(24,24,27,0.12)] hover:bg-primary/90",
+          "bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_4px_14px_-4px_hsl(var(--primary)/0.55)] hover:brightness-105",
         destructive:
-          "bg-destructive text-destructive-foreground shadow-[0_1px_2px_rgba(24,24,27,0.12)] hover:bg-destructive/90",
+          "bg-destructive text-destructive-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_14px_-4px_hsl(var(--destructive)/0.45)] hover:brightness-105",
         outline:
-          "border border-input bg-card hover:border-foreground/20 hover:bg-accent hover:text-accent-foreground",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
+          "glass-subtle border border-border/80 text-foreground hover:bg-white/85 hover:border-foreground/20 dark:hover:bg-white/10",
+        secondary:
+          "bg-secondary/85 text-secondary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-secondary",
+        ghost: "hover:bg-foreground/[0.06] hover:text-foreground dark:hover:bg-white/[0.08]",
       },
       size: {
-        default: "h-9 px-4 py-2",
-        sm: "h-8 rounded-md px-3 text-xs",
-        lg: "h-10 rounded-md px-6",
+        default: "h-10 px-5 py-2",
+        sm: "h-8 px-3.5 text-xs",
+        lg: "h-11 px-7 text-base",
         icon: "h-9 w-9",
       },
     },

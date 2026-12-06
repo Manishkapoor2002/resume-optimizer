@@ -22,15 +22,15 @@ export function PrivacyDisclosureModal({
       title="External AI Processing Disclosure"
       description="Review how your resume data is handled before running AI features."
     >
-      <div className="space-y-3 text-sm text-muted-foreground">
-        <div className="flex items-start gap-2.5 rounded-md border border-blue-200 bg-blue-50 p-3 text-blue-900 dark:border-blue-900/70 dark:bg-blue-950/40 dark:text-blue-200">
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
-          <p>
+      <div className="space-y-3.5 text-sm text-muted-foreground">
+        <div className="flex items-start gap-2.5 rounded-2xl border border-primary/25 bg-primary/[0.08] p-3.5 text-foreground dark:bg-primary/15">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <p className="leading-relaxed">
             Your original resume files and generated PDFs stay stored locally on your machine.
             Original binary files are never uploaded to Google Gemini.
           </p>
         </div>
-        <ul className="list-disc space-y-1.5 pl-5">
+        <ul className="list-disc space-y-2 pl-5 leading-relaxed">
           <li>
             Only extracted resume text required for analysis, scoring, questioning, JD matching,
             and rewriting is transmitted to the Google Gemini API.

@@ -41,8 +41,8 @@ export function AppRoutes() {
         <AuthPage />
       ) : (
         <>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-4 py-2 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
+          <div className="glass-subtle mb-6 flex flex-wrap items-center justify-between gap-2 rounded-full px-4 py-1.5 text-xs text-muted-foreground">
+            <span className="flex items-center gap-2 font-medium text-foreground">
               <UserCheck className="h-3.5 w-3.5 text-primary" />
               Signed in as {user?.email}
             </span>
@@ -50,7 +50,7 @@ export function AppRoutes() {
               type="button"
               variant="ghost"
               size="sm"
-              className="h-7 px-2 text-xs"
+              className="h-7 rounded-full px-3 text-xs"
               onClick={() => void logout()}
             >
               <LogOut className="mr-1.5 h-3.5 w-3.5" />

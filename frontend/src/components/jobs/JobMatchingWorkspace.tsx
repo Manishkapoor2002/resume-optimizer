@@ -170,7 +170,7 @@ export function JobMatchingWorkspace({
               placeholder="Paste target job description here (minimum 20 characters)..."
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
-              className="w-full rounded-md border border-input bg-card p-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="glass-field w-full rounded-xl p-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
             />
             <div className="flex flex-wrap items-center gap-2">
               <Button type="submit" size="sm" disabled={busy || rawText.trim().length < 20}>
@@ -204,8 +204,10 @@ export function JobMatchingWorkspace({
                 <div
                   key={job.id}
                   className={cn(
-                    "flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs",
-                    selectedJob?.id === job.id ? "border-primary bg-primary/5" : "bg-muted/20"
+                    "flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs transition-colors",
+                    selectedJob?.id === job.id
+                      ? "border-primary/60 bg-primary/10 text-primary"
+                      : "glass-subtle text-muted-foreground hover:text-foreground"
                   )}
                 >
                   <button

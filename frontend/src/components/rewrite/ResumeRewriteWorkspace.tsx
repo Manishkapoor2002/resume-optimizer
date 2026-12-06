@@ -158,7 +158,7 @@ export function ResumeRewriteWorkspace({
               aria-label="Target Resume Mode"
               value={selectedJobId}
               onChange={(e) => setSelectedJobId(e.target.value)}
-              className="h-9 rounded-md border border-input bg-card px-3 text-xs"
+              className="glass-field h-10 rounded-xl px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
             >
               <option value="">General Resume (No Job Target)</option>
               {jobs.map((job) => (
@@ -189,10 +189,10 @@ export function ResumeRewriteWorkspace({
                 type="button"
                 onClick={() => setSelectedVersionId(ver.id)}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs",
+                  "flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors",
                   activeVersion?.id === ver.id
-                    ? "border-primary bg-primary/5 font-medium"
-                    : "bg-muted/20"
+                    ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                    : "glass-subtle text-muted-foreground hover:text-foreground"
                 )}
               >
                 <span>v{ver.version_number}</span>
@@ -235,7 +235,7 @@ export function ResumeRewriteWorkspace({
                     aria-label="Section to regenerate"
                     value={regenSection}
                     onChange={(e) => setRegenSection(e.target.value as RegenerableSection)}
-                    className="h-8 rounded-md border border-input bg-card px-2 text-xs"
+                    className="glass-field h-8 rounded-xl px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
                   >
                     {REGEN_SECTIONS.map((s) => (
                       <option key={s.value} value={s.value}>
@@ -307,10 +307,10 @@ export function ResumeRewriteWorkspace({
                       rows={20}
                       value={markdownDraft}
                       onChange={(e) => setMarkdownDraft(e.target.value)}
-                      className="w-full rounded-md border border-input bg-card p-3 font-mono text-xs leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="glass-field w-full rounded-2xl p-3.5 font-mono text-xs leading-relaxed text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
                     />
                   </div>
-                  <div className="rounded-md border bg-muted/20 p-4">
+                  <div className="glass-subtle rounded-2xl p-4">
                     <p className="mb-2 text-xs font-semibold text-foreground">Live Preview</p>
                     <div className="max-h-[420px] overflow-auto">
                       <SafeMarkdownPreview content={markdownDraft} />

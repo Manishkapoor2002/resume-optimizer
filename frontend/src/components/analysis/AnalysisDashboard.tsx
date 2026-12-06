@@ -155,7 +155,7 @@ export function AnalysisDashboard({
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 <p>{report.candidate_profile.positioning_summary}</p>
-                <div className="rounded-md bg-muted/40 p-3 text-xs">
+                <div className="glass-subtle rounded-2xl p-3.5 text-xs">
                   <p className="font-semibold text-foreground">
                     Experience (~{report.experience_summary.total_years_estimate} yrs •{" "}
                     {report.candidate_profile.primary_domain})
@@ -172,7 +172,7 @@ export function AnalysisDashboard({
                     {report.experience_summary.detected_gaps.map((gap, i) => (
                       <p
                         key={i}
-                        className="rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
+                        className="rounded-xl border border-amber-500/25 bg-amber-500/[0.1] p-2.5 text-xs text-amber-900 backdrop-blur-sm dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-200"
                       >
                         {gap.from_date} → {gap.to_date} ({gap.duration_months} mo): {gap.note}
                       </p>
@@ -250,7 +250,7 @@ export function AnalysisDashboard({
                 {report.strengths.map((item) => (
                   <div
                     key={item.id}
-                    className="rounded-md border border-emerald-200 bg-emerald-50/40 p-3 dark:border-emerald-800/70 dark:bg-emerald-950/35"
+                    className="rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.07] p-3.5 backdrop-blur-sm dark:border-emerald-400/20 dark:bg-emerald-500/[0.1]"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <p className="font-semibold text-foreground">{item.title}</p>
@@ -276,7 +276,7 @@ export function AnalysisDashboard({
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 {report.weaknesses.map((w) => (
-                  <div key={w.id} className="rounded-md border p-3">
+                  <div key={w.id} className="glass-subtle rounded-2xl p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Badge
                         variant={
@@ -318,7 +318,7 @@ export function AnalysisDashboard({
               </CardHeader>
               <CardContent className="space-y-2.5 text-xs">
                 {report.missing_information.map((m) => (
-                  <div key={m.id} className="rounded-md border bg-muted/20 p-3">
+                  <div key={m.id} className="glass-subtle rounded-2xl p-3.5">
                     <p className="font-semibold text-foreground">{m.missing_detail}</p>
                     {m.quote ? (
                       <p className="mt-1 italic text-muted-foreground">Ref: “{m.quote}”</p>

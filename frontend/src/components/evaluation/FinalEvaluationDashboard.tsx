@@ -88,7 +88,7 @@ export function FinalEvaluationDashboard({
                 aria-label="Exported PDF to evaluate"
                 value={selectedExportId}
                 onChange={(e) => setSelectedExportId(e.target.value)}
-                className="h-9 rounded-md border border-input bg-card px-3 text-xs"
+                className="glass-field h-10 rounded-xl px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
               >
                 {exportsList.map((exp, idx) => (
                   <option key={exp.id} value={exp.id}>
@@ -124,10 +124,10 @@ export function FinalEvaluationDashboard({
                 type="button"
                 onClick={() => setSelectedEvalId(ev.id)}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs",
+                  "flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors",
                   activeEval?.id === ev.id
-                    ? "border-primary bg-primary/5 font-medium"
-                    : "bg-muted/20"
+                    ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                    : "glass-subtle text-muted-foreground hover:text-foreground"
                 )}
               >
                 <span>Cycle #{evaluations.length - idx}</span>
@@ -275,18 +275,18 @@ export function FinalEvaluationDashboard({
                           ) : null}
                         </div>
                       </div>
-                      <div className="space-y-1">
+                      <div className="space-y-1.5">
                         {cat.original_score !== null ? (
-                          <div className="h-1.5 w-full overflow-hidden rounded bg-muted">
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary/80">
                             <div
-                              className="h-full bg-slate-400"
+                              className="h-full rounded-full bg-slate-400 transition-[width] duration-500 ease-apple-spring"
                               style={{ width: `${origPct}%` }}
                             />
                           </div>
                         ) : null}
-                        <div className="h-2 w-full overflow-hidden rounded bg-muted">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-secondary/90">
                           <div
-                            className="h-full bg-primary"
+                            className="h-full rounded-full bg-primary transition-[width] duration-500 ease-apple-spring"
                             style={{ width: `${finalPct}%` }}
                           />
                         </div>
@@ -371,15 +371,15 @@ export function FinalEvaluationDashboard({
 
                 {activeEval.pdf_layout_diagnostics.warnings.length === 0 &&
                 activeEval.pdf_layout_diagnostics.errors.length === 0 ? (
-                  <p className="flex items-center gap-1.5 text-emerald-700">
+                  <p className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     No PDF layout, clipping, or extraction defects detected.
                   </p>
                 ) : (
                   <div className="space-y-1.5">
                     {activeEval.pdf_layout_diagnostics.warnings.map((w, idx) => (
-                      <p key={idx} className="flex items-start gap-1.5 text-amber-800">
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                      <p key={idx} className="flex items-start gap-1.5 text-amber-800 dark:text-amber-300">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                         <span>{w}</span>
                       </p>
                     ))}
@@ -409,7 +409,7 @@ export function FinalEvaluationDashboard({
 
           <p
             role="note"
-            className="rounded-md border bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground"
+            className="glass-subtle rounded-2xl px-4 py-3 text-xs leading-relaxed text-muted-foreground"
           >
             <strong>Note:</strong> {activeEval.disclaimer}
           </p>

@@ -4,10 +4,16 @@ import { ErrorBanner } from "@/components/common/ErrorBanner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useAuth } from "@/context/useAuth";
 import { ApiClientError } from "@/lib/api";
 
 type AuthMode = "login" | "register";
+
+const AUTH_OPTIONS: readonly { value: AuthMode; label: string }[] = [
+  { value: "login", label: "Sign In" },
+  { value: "register", label: "Create Account" },
+];
 
 const WORKFLOW_PILLARS = [
   {
@@ -97,13 +103,13 @@ export function AuthPage() {
   return (
     <div className="grid grid-cols-1 items-start gap-10 py-4 md:py-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-14">
       {/* Left-aligned editorial overview */}
-      <section className="space-y-8 pt-2">
+      <section className="space-y-8 pt-2 motion-safe:animate-fade-up">
         <div className="space-y-4">
-          <p className="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-primary">
+          <p className="glass-subtle inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-medium text-primary">
             <span className="h-1.5 w-1.5 rounded-full bg-primary" />
             Evidence-Based Resume Engineering
           </p>
-          <h1 className="font-display text-4xl font-semibold leading-[1.08] tracking-tighter text-foreground md:text-5xl">
+          <h1 className="font-display text-4xl font-semibold leading-[1.06] tracking-tight text-foreground md:text-5xl">
             {mode === "login"
               ? "Sign in to your optimization workspace."
               : "Create a private optimization workspace."}
@@ -115,10 +121,14 @@ export function AuthPage() {
           </p>
         </div>
 
-        <div className="divide-y divide-border/80 border-y border-border/80">
-          {WORKFLOW_PILLARS.map((pillar) => (
-            <div key={pillar.index} className="grid grid-cols-[2.75rem_1fr] gap-4 py-4">
-              <span className="font-mono text-xs font-medium tracking-wider text-primary tabular-nums">
+        <div className="glass-surface overflow-hidden rounded-3xl divide-y divide-border/60">
+          {WORKFLOW_PILLARS.map((pillar, idx) => (
+            <div
+              key={pillar.index}
+              style={{ animationDelay: `${idx * 70}ms` }}
+              className="grid grid-cols-[3rem_1fr] items-start gap-4 p-5 motion-safe:animate-fade-up"
+            >
+              <span className="glass-subtle flex h-8 w-10 items-center justify-center rounded-xl font-mono text-xs font-semibold text-primary tabular-nums">
                 {pillar.index}
               </span>
               <div>
@@ -130,40 +140,19 @@ export function AuthPage() {
         </div>
       </section>
 
-      {/* Right column authentication panel */}
-      <Card className="w-full">
+      {/* Right column Apple Glasslight authentication panel */}
+      <Card className="w-full glass-elevated motion-safe:animate-sheet-in">
         <CardHeader className="pb-4">
-          <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-muted p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("login");
-                setError(null);
-              }}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                mode === "login"
-                  ? "bg-card text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("register");
-                setError(null);
-              }}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                mode === "register"
-                  ? "bg-card text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
-          <CardTitle className="pt-3 text-xl">
+          <SegmentedControl
+            options={AUTH_OPTIONS}
+            value={mode}
+            onChange={(nextMode) => {
+              setMode(nextMode);
+              setError(null);
+            }}
+            ariaLabel="Authentication mode"
+          />
+          <CardTitle className="pt-4 text-xl">
             {mode === "login" ? "Welcome back" : "Register new workspace"}
           </CardTitle>
           <CardDescription>
@@ -176,7 +165,7 @@ export function AuthPage() {
           {error ? <ErrorBanner message={error.message} code={error.code} /> : null}
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             {mode === "register" ? (
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2 motion-safe:animate-fade-up">
                 <label htmlFor="auth-full-name" className="text-sm font-medium text-foreground">
                   Full Name (optional)
                 </label>
@@ -242,7 +231,7 @@ export function AuthPage() {
             </Button>
           </form>
 
-          <div className="flex items-start gap-2.5 rounded-lg border border-border/70 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+          <div className="glass-subtle flex items-start gap-2.5 rounded-2xl p-3.5 text-xs leading-relaxed text-muted-foreground">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
             <span>
               Sessions use HttpOnly cookies with CSRF protection. Extracted text is transmitted to
