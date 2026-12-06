@@ -1,0 +1,503 @@
+import type {
+  ApiErrorDetail,
+  ApiErrorEnvelope,
+  ExportPreviewResponse,
+  FinalEvaluationItem,
+  FinalEvaluationListResponse,
+  GeneratedDocument,
+  GeneratedDocumentListResponse,
+  HealthResponse,
+  JobDescription,
+  JobDescriptionListResponse,
+  ModelRegistryResponse,
+  OpenRouterTestResponse,
+  PageSize,
+  ParsedResume,
+  Project,
+  ProjectCreatePayload,
+  ProjectListResponse,
+  ProjectUpdatePayload,
+  ProposalDecisionInput,
+  QuestionAnswerInput,
+  RegenerableSection,
+  ResumeAnalysis,
+  ResumeDocument,
+  ResumeFeedback,
+  ResumeScore,
+  ResumeVersion,
+  ResumeVersionListResponse,
+  TemplateId,
+  TemplateListResponse,
+  TextPreviewResponse,
+  UnmentionedSkillConfirmation,
+} from "@/types/api";
+
+const API_BASE = "/api/v1";
+
+export class ApiClientError extends Error {
+  readonly code: string;
+  readonly retryable: boolean;
+  readonly status: number;
+  readonly details: Record<string, unknown>;
+
+  constructor(detail: ApiErrorDetail, status: number) {
+    super(detail.message);
+    this.name = "ApiClientError";
+    this.code = detail.code;
+    this.retryable = detail.retryable;
+    this.status = status;
+    this.details = detail.details ?? {};
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      headers: {
+        "Content-Type": "application/json",
+        ...(init?.headers ?? {}),
+      },
+      ...init,
+    });
+  } catch {
+    throw new ApiClientError(
+      {
+        code: "NETWORK_ERROR",
+        message: "Unable to reach the backend server. Ensure FastAPI is running on port 8000.",
+        retryable: true,
+        details: {},
+      },
+      0
+    );
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const contentType = response.headers.get("content-type") ?? "";
+  const isJson = contentType.includes("application/json");
+  const data: unknown = isJson ? await response.json() : null;
+
+  if (!response.ok) {
+    if (
+      data &&
+      typeof data === "object" &&
+      "error" in data &&
+      typeof (data as ApiErrorEnvelope).error?.message === "string"
+    ) {
+      throw new ApiClientError((data as ApiErrorEnvelope).error, response.status);
+    }
+    throw new ApiClientError(
+      {
+        code: `HTTP_${response.status}`,
+        message: `Request failed with status ${response.status}.`,
+        retryable: response.status >= 500 || response.status === 429,
+        details: {},
+      },
+      response.status
+    );
+  }
+
+  return data as T;
+}
+
+export const apiClient = {
+  getHealth(): Promise<HealthResponse> {
+    return request<HealthResponse>("/health");
+  },
+
+  listProjects(): Promise<ProjectListResponse> {
+    return request<ProjectListResponse>("/projects");
+  },
+
+  getProject(projectId: string): Promise<Project> {
+    return request<Project>(`/projects/${projectId}`);
+  },
+
+  createProject(payload: ProjectCreatePayload): Promise<Project> {
+    return request<Project>("/projects", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateProject(projectId: string, payload: ProjectUpdatePayload): Promise<Project> {
+    return request<Project>(`/projects/${projectId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  acknowledgePrivacy(projectId: string): Promise<Project> {
+    return request<Project>(`/projects/${projectId}/acknowledge-privacy`, {
+      method: "POST",
+    });
+  },
+
+  deleteProject(projectId: string): Promise<void> {
+    return request<void>(`/projects/${projectId}`, {
+      method: "DELETE",
+    });
+  },
+
+  getModelRegistry(): Promise<ModelRegistryResponse> {
+    return request<ModelRegistryResponse>("/settings/models");
+  },
+
+  testOpenRouter(model?: string): Promise<OpenRouterTestResponse> {
+    return request<OpenRouterTestResponse>("/settings/test-openrouter", {
+      method: "POST",
+      body: JSON.stringify(model ? { model } : {}),
+    });
+  },
+
+  uploadResume(
+    projectId: string,
+    file: File,
+    onProgress?: (percent: number) => void
+  ): Promise<ResumeDocument> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${API_BASE}/projects/${projectId}/resume/upload`);
+
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && onProgress) {
+          onProgress(Math.round((event.loaded / event.total) * 100));
+        }
+      };
+
+      xhr.onload = () => {
+        let parsed: unknown = null;
+        try {
+          parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+        } catch {
+          parsed = null;
+        }
+
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(parsed as ResumeDocument);
+          return;
+        }
+
+        if (
+          parsed &&
+          typeof parsed === "object" &&
+          "error" in parsed &&
+          typeof (parsed as ApiErrorEnvelope).error?.message === "string"
+        ) {
+          reject(new ApiClientError((parsed as ApiErrorEnvelope).error, xhr.status));
+          return;
+        }
+
+        reject(
+          new ApiClientError(
+            {
+              code: `HTTP_${xhr.status}`,
+              message: `Upload failed with status ${xhr.status}.`,
+              retryable: xhr.status >= 500,
+              details: {},
+            },
+            xhr.status
+          )
+        );
+      };
+
+      xhr.onerror = () => {
+        reject(
+          new ApiClientError(
+            {
+              code: "NETWORK_ERROR",
+              message: "Network error while uploading resume.",
+              retryable: true,
+              details: {},
+            },
+            0
+          )
+        );
+      };
+
+      const formData = new FormData();
+      formData.append("file", file);
+      xhr.send(formData);
+    });
+  },
+
+  getResume(projectId: string): Promise<ResumeDocument> {
+    return request<ResumeDocument>(`/projects/${projectId}/resume`);
+  },
+
+  parseResume(projectId: string, useAi = true): Promise<ResumeDocument> {
+    return request<ResumeDocument>(`/projects/${projectId}/resume/parse`, {
+      method: "POST",
+      body: JSON.stringify({ use_ai: useAi }),
+    });
+  },
+
+  updateParsedResume(projectId: string, parsedJson: ParsedResume): Promise<ResumeDocument> {
+    return request<ResumeDocument>(`/projects/${projectId}/resume/parsed`, {
+      method: "PUT",
+      body: JSON.stringify({ parsed_json: parsedJson }),
+    });
+  },
+
+  getResumeTextPreview(projectId: string): Promise<TextPreviewResponse> {
+    return request<TextPreviewResponse>(`/projects/${projectId}/resume/preview`);
+  },
+
+  getResumePreviewUrl(projectId: string): string {
+    return `${API_BASE}/projects/${projectId}/resume/preview`;
+  },
+
+  runAnalysis(
+    projectId: string,
+    payload?: { target_role?: string | null; target_seniority?: string | null }
+  ): Promise<ResumeAnalysis> {
+    return request<ResumeAnalysis>(`/projects/${projectId}/analysis`, {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    });
+  },
+
+  getAnalysis(projectId: string): Promise<ResumeAnalysis> {
+    return request<ResumeAnalysis>(`/projects/${projectId}/analysis`);
+  },
+
+  runScoring(projectId: string): Promise<ResumeScore> {
+    return request<ResumeScore>(`/projects/${projectId}/score`, {
+      method: "POST",
+    });
+  },
+
+  getScore(projectId: string): Promise<ResumeScore> {
+    return request<ResumeScore>(`/projects/${projectId}/score`);
+  },
+
+  getFeedback(projectId: string): Promise<ResumeFeedback> {
+    return request<ResumeFeedback>(`/projects/${projectId}/feedback`);
+  },
+
+  generateFeedbackQuestions(projectId: string, followUp = false): Promise<ResumeFeedback> {
+    return request<ResumeFeedback>(`/projects/${projectId}/feedback/questions`, {
+      method: "POST",
+      body: JSON.stringify({ follow_up: followUp }),
+    });
+  },
+
+  saveFeedbackAnswers(
+    projectId: string,
+    answers: QuestionAnswerInput[]
+  ): Promise<ResumeFeedback> {
+    return request<ResumeFeedback>(`/projects/${projectId}/feedback/answers`, {
+      method: "PUT",
+      body: JSON.stringify({ answers }),
+    });
+  },
+
+  generateFeedbackProposals(projectId: string): Promise<ResumeFeedback> {
+    return request<ResumeFeedback>(`/projects/${projectId}/feedback/proposals`, {
+      method: "POST",
+    });
+  },
+
+  saveProposalDecisions(
+    projectId: string,
+    decisions: ProposalDecisionInput[]
+  ): Promise<ResumeFeedback> {
+    return request<ResumeFeedback>(`/projects/${projectId}/feedback/proposals`, {
+      method: "PUT",
+      body: JSON.stringify({ decisions }),
+    });
+  },
+
+  listJobs(projectId: string): Promise<JobDescriptionListResponse> {
+    return request<JobDescriptionListResponse>(`/projects/${projectId}/jobs`);
+  },
+
+  createPastedJob(
+    projectId: string,
+    payload: { title?: string | null; company?: string | null; raw_text: string }
+  ): Promise<JobDescription> {
+    return request<JobDescription>(`/projects/${projectId}/jobs`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async uploadJobFile(
+    projectId: string,
+    file: File,
+    title?: string | null,
+    company?: string | null
+  ): Promise<JobDescription> {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (title) formData.append("title", title);
+    if (company) formData.append("company", company);
+
+    const response = await fetch(`${API_BASE}/projects/${projectId}/jobs/upload`, {
+      method: "POST",
+      body: formData,
+    });
+    const data: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      if (
+        data &&
+        typeof data === "object" &&
+        "error" in data &&
+        typeof (data as ApiErrorEnvelope).error?.message === "string"
+      ) {
+        throw new ApiClientError((data as ApiErrorEnvelope).error, response.status);
+      }
+      throw new ApiClientError(
+        {
+          code: `HTTP_${response.status}`,
+          message: `JD upload failed (${response.status}).`,
+          retryable: response.status >= 500,
+          details: {},
+        },
+        response.status
+      );
+    }
+    return data as JobDescription;
+  },
+
+  analyzeJob(projectId: string, jobId: string): Promise<JobDescription> {
+    return request<JobDescription>(`/projects/${projectId}/jobs/${jobId}/analyze`, {
+      method: "POST",
+    });
+  },
+
+  saveJobConfirmations(
+    projectId: string,
+    jobId: string,
+    confirmations: UnmentionedSkillConfirmation[]
+  ): Promise<JobDescription> {
+    return request<JobDescription>(`/projects/${projectId}/jobs/${jobId}/confirmations`, {
+      method: "PUT",
+      body: JSON.stringify({ confirmations }),
+    });
+  },
+
+  deleteJob(projectId: string, jobId: string): Promise<void> {
+    return request<void>(`/projects/${projectId}/jobs/${jobId}`, {
+      method: "DELETE",
+    });
+  },
+
+  listVersions(projectId: string): Promise<ResumeVersionListResponse> {
+    return request<ResumeVersionListResponse>(`/projects/${projectId}/versions`);
+  },
+
+  generateRewrite(
+    projectId: string,
+    payload: { job_description_id: string | null; include_pending_proposals?: boolean }
+  ): Promise<ResumeVersion> {
+    return request<ResumeVersion>(`/projects/${projectId}/versions/generate`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateVersionContent(
+    projectId: string,
+    versionId: string,
+    payload:
+      | { mode: "structured"; structured_json: ParsedResume }
+      | { mode: "markdown"; markdown_content: string }
+  ): Promise<ResumeVersion> {
+    return request<ResumeVersion>(`/projects/${projectId}/versions/${versionId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  regenerateVersionSection(
+    projectId: string,
+    versionId: string,
+    payload: { section: RegenerableSection; item_id?: string | null; instructions?: string | null }
+  ): Promise<ResumeVersion> {
+    return request<ResumeVersion>(
+      `/projects/${projectId}/versions/${versionId}/regenerate-section`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  restoreVersion(projectId: string, versionId: string): Promise<ResumeVersion> {
+    return request<ResumeVersion>(`/projects/${projectId}/versions/${versionId}/restore`, {
+      method: "POST",
+    });
+  },
+
+  approveVersion(projectId: string, versionId: string): Promise<ResumeVersion> {
+    return request<ResumeVersion>(`/projects/${projectId}/versions/${versionId}/approve`, {
+      method: "POST",
+    });
+  },
+
+  listExportTemplates(): Promise<TemplateListResponse> {
+    return request<TemplateListResponse>("/exports/templates");
+  },
+
+  listExports(projectId: string): Promise<GeneratedDocumentListResponse> {
+    return request<GeneratedDocumentListResponse>(`/projects/${projectId}/exports`);
+  },
+
+  previewExportHtml(
+    projectId: string,
+    payload: {
+      version_id: string;
+      template_id: TemplateId;
+      page_size: PageSize;
+      ats_mode: boolean;
+    }
+  ): Promise<ExportPreviewResponse> {
+    return request<ExportPreviewResponse>(`/projects/${projectId}/exports/preview`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  generatePdfExport(
+    projectId: string,
+    payload: {
+      version_id: string;
+      template_id: TemplateId;
+      page_size: PageSize;
+      ats_mode: boolean;
+    }
+  ): Promise<GeneratedDocument> {
+    return request<GeneratedDocument>(`/projects/${projectId}/exports/generate`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getExportPdfUrl(projectId: string, exportId: string, download = false): string {
+    const suffix = download ? "?download=true" : "";
+    return `${API_BASE}/projects/${projectId}/exports/${exportId}/pdf${suffix}`;
+  },
+
+  getExportMarkdownUrl(projectId: string, exportId: string): string {
+    return `${API_BASE}/projects/${projectId}/exports/${exportId}/markdown`;
+  },
+
+  getVersionMarkdownUrl(projectId: string, versionId: string): string {
+    return `${API_BASE}/projects/${projectId}/exports/versions/${versionId}/markdown`;
+  },
+
+  listFinalEvaluations(projectId: string): Promise<FinalEvaluationListResponse> {
+    return request<FinalEvaluationListResponse>(`/projects/${projectId}/evaluations`);
+  },
+
+  runFinalEvaluation(projectId: string, exportId: string): Promise<FinalEvaluationItem> {
+    return request<FinalEvaluationItem>(`/projects/${projectId}/evaluations`, {
+      method: "POST",
+      body: JSON.stringify({ export_id: exportId }),
+    });
+  },
+};
