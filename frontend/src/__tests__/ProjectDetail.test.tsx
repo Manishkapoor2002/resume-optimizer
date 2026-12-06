@@ -174,4 +174,70 @@ describe("ProjectDetail", () => {
     expect(ackSpy).toHaveBeenCalledWith("proj-1");
     expect(parseSpy).toHaveBeenCalledWith("proj-1", true);
   });
+
+  it("renders one section at a time and navigates cleanly between sections", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, "getProject").mockResolvedValue({
+      ...baseProject,
+      current_stage: "parsed",
+      privacy_acknowledged_at: "2026-12-05T10:05:00Z",
+    });
+    vi.spyOn(apiClient, "getResume").mockResolvedValue(baseDoc);
+    vi.spyOn(apiClient, "getAnalysis").mockRejectedValue(
+      new ApiClientError(
+        { code: "ANALYSIS_NOT_FOUND", message: "None", retryable: false, details: {} },
+        404
+      )
+    );
+    vi.spyOn(apiClient, "getScore").mockRejectedValue(
+      new ApiClientError(
+        { code: "SCORE_NOT_FOUND", message: "None", retryable: false, details: {} },
+        404
+      )
+    );
+    vi.spyOn(apiClient, "getFeedback").mockRejectedValue(
+      new ApiClientError(
+        { code: "FEEDBACK_NOT_FOUND", message: "None", retryable: false, details: {} },
+        404
+      )
+    );
+    vi.spyOn(apiClient, "listJobs").mockResolvedValue({ jobs: [], total: 0 });
+    vi.spyOn(apiClient, "listVersions").mockResolvedValue({ versions: [], total: 0 });
+    vi.spyOn(apiClient, "listExportTemplates").mockResolvedValue({ templates: [] });
+    vi.spyOn(apiClient, "listExports").mockResolvedValue({ exports: [], total: 0 });
+    vi.spyOn(apiClient, "listFinalEvaluations").mockResolvedValue({ evaluations: [], total: 0 });
+    vi.spyOn(apiClient, "getResumeTextPreview").mockResolvedValue({
+      preview_type: "text",
+      filename: "resume.txt",
+      mime_type: "text/plain",
+      content: "Jane Doe\nStaff Engineer",
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/projects/proj-1"]}>
+        <Routes>
+          <Route path="/projects/:projectId" element={<ProjectDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    // Starts focused on Review & Parse; Analysis and Scoring are not mounted simultaneously
+    expect(await screen.findByLabelText("Full Name")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Run Analysis$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Generate Critic Score/i })).not.toBeInTheDocument();
+
+    // Advance via "Continue to Analysis" step action
+    await user.click(screen.getByRole("button", { name: /Continue to Analysis/i }));
+    expect(await screen.findByRole("button", { name: /^Run Analysis$/i })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Full Name")).not.toBeInTheDocument();
+
+    // Switch via top section tab bar to Score
+    await user.click(screen.getByRole("tab", { name: /Score/i }));
+    expect(await screen.findByRole("button", { name: /Generate Critic Score/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Run Analysis$/i })).not.toBeInTheDocument();
+
+    // Switch via WorkflowStepper directly back to Review & Parse
+    await user.click(screen.getByRole("button", { name: /Open Parse section/i }));
+    expect(await screen.findByLabelText("Full Name")).toBeInTheDocument();
+  });
 });

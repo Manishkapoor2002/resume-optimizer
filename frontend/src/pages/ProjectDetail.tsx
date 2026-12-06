@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowLeft, CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { AnalysisDashboard } from "@/components/analysis/AnalysisDashboard";
 import { ErrorBanner } from "@/components/common/ErrorBanner";
@@ -9,6 +9,11 @@ import { FeedbackWorkspace } from "@/components/feedback/FeedbackWorkspace";
 import { FinalEvaluationDashboard } from "@/components/evaluation/FinalEvaluationDashboard";
 import { ExportWorkspace } from "@/components/export/ExportWorkspace";
 import { JobMatchingWorkspace } from "@/components/jobs/JobMatchingWorkspace";
+import {
+  WORKSPACE_SECTIONS,
+  defaultSectionForStage,
+  type WorkspaceSectionId,
+} from "@/components/projects/workflowSections";
 import { WorkflowStepper } from "@/components/projects/WorkflowStepper";
 import { ParsedResumeEditor } from "@/components/resumes/ParsedResumeEditor";
 import { ResumePreviewPane } from "@/components/resumes/ResumePreviewPane";
@@ -19,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiClientError, apiClient } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import type {
   FinalEvaluationItem,
   GeneratedDocument,
@@ -85,6 +91,30 @@ export function ProjectDetail() {
   const [savingParsed, setSavingParsed] = React.useState(false);
   const [saveMessage, setSaveMessage] = React.useState<string | null>(null);
   const [showReplaceUpload, setShowReplaceUpload] = React.useState(false);
+  const [activeSection, setActiveSection] = React.useState<WorkspaceSectionId>("review");
+
+  const openSection = React.useCallback((nextSection: WorkspaceSectionId) => {
+    setShowReplaceUpload(false);
+    setActiveSection(nextSection);
+    try {
+      if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    } catch {
+      // Ignore unimplemented scrollTo in test environments
+    }
+  }, []);
+
+  const handleSelectStepperTarget = React.useCallback(
+    (target: WorkspaceSectionId | "upload") => {
+      if (target === "upload") {
+        setShowReplaceUpload(true);
+        return;
+      }
+      openSection(target);
+    },
+    [openSection]
+  );
 
   const loadWorkspace = React.useCallback(async () => {
     if (!projectId) return;
@@ -93,6 +123,7 @@ export function ProjectDetail() {
     try {
       const projData = await apiClient.getProject(projectId);
       setProject(projData);
+      setActiveSection(defaultSectionForStage(projData.current_stage));
 
       try {
         setDocument(await apiClient.getResume(projectId));
@@ -367,6 +398,7 @@ export function ProjectDetail() {
   const handleUploaded = async (doc: ResumeDocument) => {
     setDocument(doc);
     setShowReplaceUpload(false);
+    setActiveSection("review");
     setSaveMessage("Resume uploaded and initial text extracted.");
     if (project) {
       setProject(await apiClient.getProject(project.id));
@@ -667,6 +699,27 @@ export function ProjectDetail() {
     );
   }
 
+  const currentSectionIndex = WORKSPACE_SECTIONS.findIndex((s) => s.id === activeSection);
+  const safeSectionIndex = currentSectionIndex >= 0 ? currentSectionIndex : 0;
+  const currentSection = WORKSPACE_SECTIONS[safeSectionIndex];
+  const prevSection = safeSectionIndex > 0 ? WORKSPACE_SECTIONS[safeSectionIndex - 1] : null;
+  const nextSection =
+    safeSectionIndex < WORKSPACE_SECTIONS.length - 1
+      ? WORKSPACE_SECTIONS[safeSectionIndex + 1]
+      : null;
+
+  const isSectionCompleted = (sectionId: WorkspaceSectionId): boolean => {
+    if (sectionId === "review") return Boolean(document?.parsed_json);
+    if (sectionId === "analysis") return Boolean(analysis);
+    if (sectionId === "scoring") return Boolean(score);
+    if (sectionId === "feedback") return Boolean(feedback);
+    if (sectionId === "jobs") return jobs.some((j) => j.alignment_score !== null);
+    if (sectionId === "rewrite") return versions.length > 0;
+    if (sectionId === "export") return exportsList.length > 0;
+    if (sectionId === "evaluation") return evaluations.length > 0;
+    return false;
+  };
+
   return (
     <div className="space-y-6 motion-safe:animate-fade-up">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -716,31 +769,44 @@ export function ProjectDetail() {
         currentStage={project.current_stage}
         isAnalysisStale={project.is_analysis_stale}
         isScoreStale={project.is_score_stale}
+        activeSection={showReplaceUpload || !document ? "upload" : activeSection}
+        hasDocument={Boolean(document?.parsed_json)}
+        onSelectSection={handleSelectStepperTarget}
       />
 
       {document && document.parsed_json ? (
         <nav
           aria-label="Workspace sections"
-          className="glass-surface flex flex-wrap items-center gap-1.5 rounded-full px-3 py-2"
+          role="tablist"
+          className="glass-surface flex flex-wrap items-center gap-1.5 rounded-2xl p-2 sm:rounded-full"
         >
-          {[
-            { id: "review-workspace", label: "Review" },
-            { id: "analysis-workspace", label: "Analysis" },
-            { id: "scoring-workspace", label: "Score" },
-            { id: "feedback-workspace", label: "Feedback" },
-            { id: "jobs-workspace", label: "Job Match" },
-            { id: "rewrite-workspace", label: "Rewrite" },
-            { id: "export-workspace", label: "Export PDF" },
-            { id: "evaluation-workspace", label: "Final Eval" },
-          ].map((section) => (
-            <a
-              key={section.id}
-              href={`#${section.id}`}
-              className="rounded-full px-3 py-1 text-xs font-medium text-muted-foreground transition-[background-color,color] duration-150 hover:bg-primary/10 hover:text-primary"
-            >
-              {section.label}
-            </a>
-          ))}
+          {WORKSPACE_SECTIONS.map((section, idx) => {
+            const isSelected = !showReplaceUpload && activeSection === section.id;
+            const completed = isSectionCompleted(section.id);
+            return (
+              <button
+                key={section.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => openSection(section.id)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-[transform,background-color,color,box-shadow] duration-200 ease-apple-spring active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
+                  isSelected
+                    ? "bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_12px_-4px_hsl(var(--primary)/0.5)]"
+                    : "text-muted-foreground hover:bg-white/60 hover:text-foreground dark:hover:bg-white/[0.08]"
+                )}
+              >
+                <span className="font-mono text-[10px] opacity-75">
+                  {String(idx + 1).padStart(2, "0")}
+                </span>
+                <span>{section.label}</span>
+                {completed && !isSelected ? (
+                  <CheckCircle2 className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                ) : null}
+              </button>
+            );
+          })}
         </nav>
       ) : null}
 
@@ -756,165 +822,238 @@ export function ProjectDetail() {
       {saveMessage ? (
         <div
           role="status"
-          className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-900 backdrop-blur-md motion-safe:animate-fade-up dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-200"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-900 backdrop-blur-md motion-safe:animate-fade-up dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-200"
         >
-          {saveMessage}
+          <span>{saveMessage}</span>
+          {document?.parsed_json && !showReplaceUpload && nextSection ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => openSection(nextSection.id)}
+              className="h-7 px-3 text-xs"
+            >
+              {currentSection.nextCta}
+              <ArrowRight className="h-3 w-3" />
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
-      {!document || showReplaceUpload ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Upload Resume</CardTitle>
-            <CardDescription>
-              Upload your existing resume to extract text and review its structured fields.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ResumeUploadZone projectId={project.id} onUploaded={handleUploaded} />
-          </CardContent>
-        </Card>
-      ) : null}
+      {!document || !document.parsed_json || showReplaceUpload ? (
+        <section aria-label="Upload Resume" className="motion-safe:animate-fade-up">
+          <Card>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle>Upload Resume</CardTitle>
+                <CardDescription>
+                  Upload your existing resume to extract text and review its structured fields.
+                </CardDescription>
+              </div>
+              {showReplaceUpload && document?.parsed_json ? (
+                <Button variant="outline" size="sm" onClick={() => setShowReplaceUpload(false)}>
+                  Back to {currentSection.label}
+                </Button>
+              ) : null}
+            </CardHeader>
+            <CardContent>
+              <ResumeUploadZone projectId={project.id} onUploaded={handleUploaded} />
+            </CardContent>
+          </Card>
+        </section>
+      ) : (
+        <section
+          key={activeSection}
+          aria-label={currentSection.label}
+          className="space-y-6 motion-safe:animate-fade-up"
+        >
+          {activeSection === "review" ? (
+            <div id="review-workspace" className="grid gap-6 lg:grid-cols-2">
+              <ResumePreviewPane projectId={project.id} document={document} />
+              <ParsedResumeEditor
+                initialData={document.parsed_json}
+                aiNormalized={Boolean(document.processing_metadata?.ai_normalized)}
+                saving={savingParsed}
+                parsingAi={parsingAi}
+                onSave={handleSaveParsed}
+                onRunAiParse={() =>
+                  requirePrivacyThen({ type: "parse" }, () => executeAiParse(project.id))
+                }
+              />
+            </div>
+          ) : null}
 
-      {document && document.parsed_json ? (
-        <>
-          <div id="review-workspace" className="grid gap-6 scroll-mt-24 lg:grid-cols-2">
-            <ResumePreviewPane projectId={project.id} document={document} />
-            <ParsedResumeEditor
-              initialData={document.parsed_json}
-              aiNormalized={Boolean(document.processing_metadata?.ai_normalized)}
-              saving={savingParsed}
-              parsingAi={parsingAi}
-              onSave={handleSaveParsed}
-              onRunAiParse={() => requirePrivacyThen({ type: "parse" }, () => executeAiParse(project.id))}
-            />
-          </div>
+          {activeSection === "analysis" ? (
+            <div id="analysis-workspace">
+              <AnalysisDashboard
+                analysis={analysis}
+                initialTargetRole={project.target_role}
+                initialTargetSeniority={project.target_seniority}
+                running={runningAnalysis}
+                onRunAnalysis={(targetRole, targetSeniority) =>
+                  requirePrivacyThen(
+                    { type: "analysis", targetRole, targetSeniority },
+                    () => executeAnalysis(project.id, targetRole, targetSeniority)
+                  )
+                }
+              />
+            </div>
+          ) : null}
 
-          <div id="analysis-workspace" className="scroll-mt-24">
-            <AnalysisDashboard
-              analysis={analysis}
-              initialTargetRole={project.target_role}
-              initialTargetSeniority={project.target_seniority}
-              running={runningAnalysis}
-              onRunAnalysis={(targetRole, targetSeniority) =>
-                requirePrivacyThen(
-                  { type: "analysis", targetRole, targetSeniority },
-                  () => executeAnalysis(project.id, targetRole, targetSeniority)
-                )
-              }
-            />
-          </div>
+          {activeSection === "scoring" ? (
+            <div id="scoring-workspace">
+              <ScoringDashboard
+                score={score}
+                running={runningScoring}
+                onRunScoring={() =>
+                  requirePrivacyThen({ type: "scoring" }, () => executeScoring(project.id))
+                }
+              />
+            </div>
+          ) : null}
 
-          <div id="scoring-workspace" className="scroll-mt-24">
-            <ScoringDashboard
-              score={score}
-              running={runningScoring}
-              onRunScoring={() =>
-                requirePrivacyThen({ type: "scoring" }, () => executeScoring(project.id))
-              }
-            />
-          </div>
+          {activeSection === "feedback" ? (
+            <div id="feedback-workspace">
+              <FeedbackWorkspace
+                feedback={feedback}
+                busy={feedbackBusy}
+                onGenerateQuestions={(followUp) =>
+                  requirePrivacyThen(
+                    { type: "feedback_questions", followUp },
+                    () => executeFeedbackQuestions(project.id, followUp)
+                  )
+                }
+                onSaveAnswers={handleSaveAnswers}
+                onGenerateProposals={() =>
+                  requirePrivacyThen(
+                    { type: "feedback_proposals" },
+                    () => executeFeedbackProposals(project.id)
+                  )
+                }
+                onSaveDecisions={handleSaveProposalDecisions}
+              />
+            </div>
+          ) : null}
 
-          <div id="feedback-workspace" className="scroll-mt-24">
-            <FeedbackWorkspace
-              feedback={feedback}
-              busy={feedbackBusy}
-              onGenerateQuestions={(followUp) =>
-                requirePrivacyThen(
-                  { type: "feedback_questions", followUp },
-                  () => executeFeedbackQuestions(project.id, followUp)
-                )
-              }
-              onSaveAnswers={handleSaveAnswers}
-              onGenerateProposals={() =>
-                requirePrivacyThen(
-                  { type: "feedback_proposals" },
-                  () => executeFeedbackProposals(project.id)
-                )
-              }
-              onSaveDecisions={handleSaveProposalDecisions}
-            />
-          </div>
+          {activeSection === "jobs" ? (
+            <div id="jobs-workspace">
+              <JobMatchingWorkspace
+                jobs={jobs}
+                busy={jobsBusy}
+                onCreatePastedJob={handleCreatePastedJob}
+                onUploadJobFile={handleUploadJobFile}
+                onAnalyzeJob={(jobId) =>
+                  requirePrivacyThen(
+                    { type: "job_analyze", jobId },
+                    () => executeJobAnalyze(project.id, jobId)
+                  )
+                }
+                onSaveConfirmations={handleSaveJobConfirmations}
+                onDeleteJob={handleDeleteJob}
+              />
+            </div>
+          ) : null}
 
-          <div id="jobs-workspace" className="scroll-mt-24">
-            <JobMatchingWorkspace
-              jobs={jobs}
-              busy={jobsBusy}
-              onCreatePastedJob={handleCreatePastedJob}
-              onUploadJobFile={handleUploadJobFile}
-              onAnalyzeJob={(jobId) =>
-                requirePrivacyThen(
-                  { type: "job_analyze", jobId },
-                  () => executeJobAnalyze(project.id, jobId)
-                )
-              }
-              onSaveConfirmations={handleSaveJobConfirmations}
-              onDeleteJob={handleDeleteJob}
-            />
-          </div>
+          {activeSection === "rewrite" ? (
+            <div id="rewrite-workspace">
+              <ResumeRewriteWorkspace
+                versions={versions}
+                jobs={jobs}
+                busy={rewriteBusy}
+                onGenerateRewrite={(jobDescriptionId) =>
+                  requirePrivacyThen(
+                    { type: "rewrite_generate", jobDescriptionId },
+                    () => executeRewriteGenerate(project.id, jobDescriptionId)
+                  )
+                }
+                onSaveMarkdown={handleSaveVersionMarkdown}
+                onSaveStructured={handleSaveVersionStructured}
+                onRegenerateSection={(versionId, section) =>
+                  requirePrivacyThen(
+                    { type: "rewrite_section", versionId, section },
+                    () => executeSectionRegenerate(project.id, versionId, section)
+                  )
+                }
+                onRestoreVersion={handleRestoreVersion}
+                onApproveVersion={handleApproveVersion}
+              />
+            </div>
+          ) : null}
 
-          <div id="rewrite-workspace" className="scroll-mt-24">
-            <ResumeRewriteWorkspace
-              versions={versions}
-              jobs={jobs}
-              busy={rewriteBusy}
-              onGenerateRewrite={(jobDescriptionId) =>
-                requirePrivacyThen(
-                  { type: "rewrite_generate", jobDescriptionId },
-                  () => executeRewriteGenerate(project.id, jobDescriptionId)
-                )
-              }
-              onSaveMarkdown={handleSaveVersionMarkdown}
-              onSaveStructured={handleSaveVersionStructured}
-              onRegenerateSection={(versionId, section) =>
-                requirePrivacyThen(
-                  { type: "rewrite_section", versionId, section },
-                  () => executeSectionRegenerate(project.id, versionId, section)
-                )
-              }
-              onRestoreVersion={handleRestoreVersion}
-              onApproveVersion={handleApproveVersion}
-            />
-          </div>
+          {activeSection === "export" ? (
+            <div id="export-workspace">
+              <ExportWorkspace
+                projectId={project.id}
+                versions={versions}
+                templates={templates}
+                exportsList={exportsList}
+                busy={exportBusy}
+                previewHtml={previewHtml}
+                onPreviewHtml={handlePreviewExportHtml}
+                onGeneratePdf={handleGeneratePdfExport}
+              />
+            </div>
+          ) : null}
 
-          <div id="export-workspace" className="scroll-mt-24">
-            <ExportWorkspace
-              projectId={project.id}
-              versions={versions}
-              templates={templates}
-              exportsList={exportsList}
-              busy={exportBusy}
-              previewHtml={previewHtml}
-              onPreviewHtml={handlePreviewExportHtml}
-              onGeneratePdf={handleGeneratePdfExport}
-            />
-          </div>
+          {activeSection === "evaluation" ? (
+            <div id="evaluation-workspace">
+              <FinalEvaluationDashboard
+                exportsList={exportsList}
+                evaluations={evaluations}
+                busy={evalBusy}
+                onRunEvaluation={(exportId) =>
+                  requirePrivacyThen(
+                    { type: "final_eval", exportId },
+                    () => executeFinalEvaluation(project.id, exportId)
+                  )
+                }
+                onReturnToRewriting={() => openSection("rewrite")}
+                onAdjustTemplate={() => openSection("export")}
+              />
+            </div>
+          ) : null}
 
-          <div id="evaluation-workspace" className="scroll-mt-24">
-            <FinalEvaluationDashboard
-              exportsList={exportsList}
-              evaluations={evaluations}
-              busy={evalBusy}
-              onRunEvaluation={(exportId) =>
-                requirePrivacyThen(
-                  { type: "final_eval", exportId },
-                  () => executeFinalEvaluation(project.id, exportId)
-                )
-              }
-              onReturnToRewriting={() => {
-                window.document
-                  .getElementById("rewrite-workspace")
-                  ?.scrollIntoView({ behavior: "smooth" });
-              }}
-              onAdjustTemplate={() => {
-                window.document
-                  .getElementById("export-workspace")
-                  ?.scrollIntoView({ behavior: "smooth" });
-              }}
-            />
+          {/* Section Step Progression Bar */}
+          <div className="glass-surface flex flex-wrap items-center justify-between gap-3 rounded-3xl px-5 py-4">
+            <div className="flex items-center gap-2">
+              {prevSection ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => openSection(prevSection.id)}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Previous: {prevSection.label}
+                </Button>
+              ) : (
+                <span className="text-xs font-medium text-muted-foreground">
+                  Step {safeSectionIndex + 1} of {WORKSPACE_SECTIONS.length} — {currentSection.label}
+                </span>
+              )}
+            </div>
+
+            {prevSection ? (
+              <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
+                Step {safeSectionIndex + 1} of {WORKSPACE_SECTIONS.length} — {currentSection.label}
+              </span>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-2">
+              {activeSection === "feedback" ? (
+                <Button variant="outline" size="sm" onClick={() => openSection("rewrite")}>
+                  Skip JD Match to Rewrite
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              ) : null}
+              {nextSection && currentSection.nextCta ? (
+                <Button onClick={() => openSection(nextSection.id)}>
+                  {currentSection.nextCta}
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              ) : null}
+            </div>
           </div>
-        </>
-      ) : null}
+        </section>
+      )}
 
       <PrivacyDisclosureModal
         open={privacyOpen}
