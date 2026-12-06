@@ -36,9 +36,16 @@ export function WorkflowStepper({
   const currentIndex = WORKFLOW_STAGES.findIndex((stage) => stage.key === currentStage);
 
   return (
-    <div aria-label="Workflow progress" className="rounded-lg border bg-card p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-foreground">Optimization Workflow</h2>
+    <div aria-label="Workflow progress" className="rounded-xl border border-border/85 bg-card p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <h2 className="font-display text-sm font-semibold text-foreground">
+            Optimization Workflow
+          </h2>
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">
+            {String(Math.max(currentIndex + 1, 1)).padStart(2, "0")}/{WORKFLOW_STAGES.length}
+          </span>
+        </div>
         <div className="flex gap-2">
           {isAnalysisStale ? <Badge variant="warning">Analysis Stale</Badge> : null}
           {isScoreStale ? <Badge variant="warning">Score Stale</Badge> : null}
@@ -57,21 +64,24 @@ export function WorkflowStepper({
             <li
               key={stage.key}
               className={cn(
-                "flex flex-col gap-1 rounded-md border p-2 text-xs",
-                isCurrent && "border-primary bg-primary/5 font-medium text-primary",
-                isCompleted && "border-emerald-200 bg-emerald-50/70 text-emerald-800",
-                !isCurrent && !isCompleted && "border-border bg-muted/40 text-muted-foreground"
+                "flex flex-col gap-1.5 rounded-lg border p-2.5 text-xs transition-colors",
+                isCurrent && "border-primary bg-primary/10 font-medium text-primary",
+                isCompleted &&
+                  "border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300",
+                !isCurrent && !isCompleted && "border-border/70 bg-muted/40 text-muted-foreground"
               )}
             >
               <div className="flex items-center justify-between">
                 {isStale ? (
-                  <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
+                  <AlertCircle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                 ) : isCompleted ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                 ) : (
                   <Circle className={cn("h-3.5 w-3.5", isCurrent && "fill-primary text-primary")} />
                 )}
-                <span className="text-[10px] opacity-70">{idx + 1}</span>
+                <span className="font-mono text-[10px] tabular-nums opacity-75">
+                  {String(idx + 1).padStart(2, "0")}
+                </span>
               </div>
               <span className="truncate">{stage.label}</span>
               {stage.optional ? (

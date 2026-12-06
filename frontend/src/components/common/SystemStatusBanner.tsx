@@ -28,16 +28,19 @@ export function SystemStatusBanner({ health }: SystemStatusBannerProps) {
   return (
     <div
       role="status"
-      className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:px-6"
+      className="border-b border-amber-200/80 bg-amber-50/90 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200 sm:px-6"
     >
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+      <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <span>
-            <strong>System notices:</strong> {warnings.join(" • ")}
+            <strong>System notices:</strong> {warnings.join(" / ")}
           </span>
         </div>
-        <Link to="/settings" className="font-medium underline hover:text-amber-700">
+        <Link
+          to="/settings"
+          className="font-medium underline underline-offset-2 hover:text-amber-700 dark:hover:text-amber-100"
+        >
           Inspect Settings
         </Link>
       </div>

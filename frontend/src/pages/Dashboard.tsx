@@ -102,13 +102,29 @@ export function Dashboard() {
     }
   };
 
+  const rewrittenCount = React.useMemo(
+    () =>
+      projects.filter((p) =>
+        ["rewritten", "exported", "evaluated"].includes(p.current_stage)
+      ).length,
+    [projects]
+  );
+  const evaluatedCount = React.useMemo(
+    () => projects.filter((p) => p.current_stage === "evaluated").length,
+    [projects]
+  );
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Resume Projects</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage your resume optimization workspaces, track progress, and inspect evaluations.
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <p className="font-mono text-xs uppercase tracking-widest text-primary">Workspace Index</p>
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
+            Resume Projects
+          </h1>
+          <p className="max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
+            Manage isolated resume workspaces, inspect critic scores, and generate print-verified
+            PDF exports.
           </p>
         </div>
         <Button onClick={() => setCreateOpen(true)}>
@@ -116,6 +132,30 @@ export function Dashboard() {
           New Project
         </Button>
       </div>
+
+      {/* Hairline summary strip without card clutter */}
+      {!loading && projects.length > 0 ? (
+        <div className="grid grid-cols-1 divide-y divide-border/80 border-y border-border/80 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="py-3 sm:pr-6">
+            <p className="text-xs text-muted-foreground">Active Workspaces</p>
+            <p className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-foreground">
+              {projects.length}
+            </p>
+          </div>
+          <div className="py-3 sm:px-6">
+            <p className="text-xs text-muted-foreground">Rewritten or Exported</p>
+            <p className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-foreground">
+              {rewrittenCount}
+            </p>
+          </div>
+          <div className="py-3 sm:pl-6">
+            <p className="text-xs text-muted-foreground">Final PDFs Evaluated</p>
+            <p className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-foreground">
+              {evaluatedCount}
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {error ? (
         <ErrorBanner
@@ -130,27 +170,33 @@ export function Dashboard() {
       {loading ? (
         <LoadingSpinner label="Loading projects..." />
       ) : projects.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-            <FolderPlus className="h-10 w-10 text-muted-foreground" />
-            <h2 className="mt-4 text-lg font-semibold">No resume projects yet</h2>
-            <p className="mt-1 max-w-md text-sm text-muted-foreground">
-              Create your first project to upload an existing resume and walk through analysis,
-              scoring, feedback, rewriting, and ATS-friendly PDF export.
-            </p>
-            <Button className="mt-5" onClick={() => setCreateOpen(true)}>
-              Create First Project
-            </Button>
-          </CardContent>
-        </Card>
+        <div className="border-l-2 border-primary/70 py-6 pl-6">
+          <h2 className="font-display text-xl font-semibold text-foreground">
+            No resume projects yet
+          </h2>
+          <p className="mt-2 max-w-[55ch] text-sm leading-relaxed text-muted-foreground">
+            Start a workspace to upload a PDF, DOCX, TXT, or Markdown resume and walk through
+            structural analysis, rubric scoring, evidence-grounded rewriting, and PDF export.
+          </p>
+          <Button className="mt-5" onClick={() => setCreateOpen(true)}>
+            <FolderPlus className="h-4 w-4" />
+            Create First Project
+          </Button>
+        </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.map((project) => (
-            <Card key={project.id} className="flex flex-col justify-between">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {projects.map((project, index) => (
+            <Card
+              key={project.id}
+              style={{ animationDelay: `${Math.min(index * 55, 330)}ms` }}
+              className="group flex flex-col justify-between transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-primary/40 motion-safe:animate-fade-up"
+            >
               <CardHeader>
                 <div className="flex items-start justify-between gap-2">
-                  <CardTitle className="line-clamp-1">{project.title}</CardTitle>
-                  <Badge variant="secondary" className="capitalize">
+                  <CardTitle className="line-clamp-1 font-display text-lg">
+                    {project.title}
+                  </CardTitle>
+                  <Badge variant="secondary" className="shrink-0 font-mono text-[11px] capitalize">
                     {project.current_stage.replace("_", " ")}
                   </Badge>
                 </div>
@@ -160,16 +206,16 @@ export function Dashboard() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <p className="text-xs text-muted-foreground">
+                <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
                   Updated {formatDate(project.updated_at)}
                 </p>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-3">
                   <Link
                     to={`/projects/${project.id}`}
-                    className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-primary transition-colors hover:underline"
                   >
                     Open Workspace
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
                   </Link>
                   <Button
                     variant="ghost"
@@ -193,8 +239,8 @@ export function Dashboard() {
         description="Set a workspace title and optional target role before uploading your resume."
       >
         <form onSubmit={handleCreate} className="space-y-4">
-          <div>
-            <label htmlFor="project-title" className="mb-1.5 block text-sm font-medium">
+          <div className="flex flex-col gap-2">
+            <label htmlFor="project-title" className="text-sm font-medium text-foreground">
               Project Title
             </label>
             <Input
@@ -205,8 +251,8 @@ export function Dashboard() {
               onChange={(e) => setTitle(e.target.value)}
             />
           </div>
-          <div>
-            <label htmlFor="target-role" className="mb-1.5 block text-sm font-medium">
+          <div className="flex flex-col gap-2">
+            <label htmlFor="target-role" className="text-sm font-medium text-foreground">
               Target Role (Optional)
             </label>
             <Input
@@ -216,8 +262,8 @@ export function Dashboard() {
               onChange={(e) => setTargetRole(e.target.value)}
             />
           </div>
-          <div>
-            <label htmlFor="target-seniority" className="mb-1.5 block text-sm font-medium">
+          <div className="flex flex-col gap-2">
+            <label htmlFor="target-seniority" className="text-sm font-medium text-foreground">
               Target Seniority (Optional)
             </label>
             <Input

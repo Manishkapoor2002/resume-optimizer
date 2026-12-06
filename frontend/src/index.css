@@ -3,25 +3,46 @@
 @tailwind utilities;
 
 @layer base {
+  /* Design tokens calibrated to WCAG AA/AAA contrast (see src/styles/tokens.json) */
   :root {
-    --background: 210 20% 98%;
-    --foreground: 222 47% 11%;
+    --background: 220 27% 98%;
+    --foreground: 240 6% 10%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --primary: 221 83% 43%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 214 32% 91%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
-    --accent: 210 40% 94%;
-    --accent-foreground: 222 47% 11%;
+    --card-foreground: 240 6% 10%;
+    --primary: 222 74% 41%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 240 5% 93%;
+    --secondary-foreground: 240 6% 10%;
+    --muted: 240 5% 95%;
+    --muted-foreground: 240 5% 34%;
+    --accent: 222 35% 95%;
+    --accent-foreground: 240 6% 10%;
     --destructive: 0 72% 51%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214 32% 88%;
-    --input: 214 32% 88%;
-    --ring: 221 83% 43%;
-    --radius: 0.5rem;
+    --destructive-foreground: 0 0% 100%;
+    --border: 240 6% 88%;
+    --input: 240 6% 84%;
+    --ring: 222 74% 41%;
+    --radius: 0.625rem;
+  }
+
+  .dark {
+    --background: 240 10% 4%;
+    --foreground: 240 5% 96%;
+    --card: 240 9% 9%;
+    --card-foreground: 240 5% 96%;
+    --primary: 222 65% 65%;
+    --primary-foreground: 240 10% 4%;
+    --secondary: 240 6% 16%;
+    --secondary-foreground: 240 5% 96%;
+    --muted: 240 8% 15%;
+    --muted-foreground: 240 5% 65%;
+    --accent: 222 25% 17%;
+    --accent-foreground: 240 5% 96%;
+    --destructive: 0 72% 56%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 240 5% 18%;
+    --input: 240 5% 22%;
+    --ring: 222 65% 65%;
   }
 
   * {
@@ -29,6 +50,30 @@
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground antialiased selection:bg-primary/15 selection:text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+  }
+
+  code,
+  kbd,
+  pre,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
