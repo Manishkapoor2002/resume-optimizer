@@ -21,16 +21,20 @@ export function ErrorBanner({
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"
+      className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-red-200/90 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
     >
       <div className="flex items-start gap-2.5">
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
         <div>
           <p className="font-semibold">
             {title}
-            {code ? <span className="ml-2 font-mono text-xs font-normal text-red-700">({code})</span> : null}
+            {code ? (
+              <span className="ml-2 font-mono text-xs font-normal text-red-700 dark:text-red-300">
+                ({code})
+              </span>
+            ) : null}
           </p>
-          <p className="mt-0.5 text-red-800">{message}</p>
+          <p className="mt-0.5 text-red-800 dark:text-red-200">{message}</p>
         </div>
       </div>
       <div className="flex items-center gap-2">
