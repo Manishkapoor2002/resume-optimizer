@@ -15,7 +15,9 @@ _EXTENSION_MIME_MAP: dict[str, str] = {
     ".md": "text/markdown",
 }
 
-_MAX_DOCX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024  # 50 MB zip-bomb guard
+_MAX_DOCX_UNCOMPRESSED_BYTES = 20 * 1024 * 1024  # 20 MB zip-bomb guard
+_MAX_DOCX_ENTRIES = 250
+_MAX_COMPRESSION_RATIO = 100
 
 
 @dataclass(frozen=True)
@@ -87,15 +89,36 @@ def _validate_docx_archive(content: bytes) -> None:
         )
     try:
         with zipfile.ZipFile(io.BytesIO(content), "r") as zf:
-            names = set(zf.namelist())
+            infos = zf.infolist()
+            if len(infos) > _MAX_DOCX_ENTRIES:
+                raise AppError(
+                    code="UNSAFE_ARCHIVE",
+                    message="DOCX archive entry count exceeds safety limits.",
+                    status_code=400,
+                )
+            names = set()
+            total_uncompressed = 0
+            for info in infos:
+                if info.filename.startswith("/") or ".." in Path(info.filename).parts:
+                    raise AppError(
+                        code="UNSAFE_ARCHIVE",
+                        message="DOCX archive contains unsafe entry paths.",
+                        status_code=400,
+                    )
+                names.add(info.filename)
+                total_uncompressed += max(0, info.file_size)
+
             if "[Content_Types].xml" not in names or "word/document.xml" not in names:
                 raise AppError(
                     code="CORRUPTED_FILE",
                     message="Archive is missing required DOCX document structure.",
                     status_code=400,
                 )
-            total_uncompressed = sum(info.file_size for info in zf.infolist())
-            if total_uncompressed > _MAX_DOCX_UNCOMPRESSED_BYTES:
+            ratio_limit = max(len(content) * _MAX_COMPRESSION_RATIO, 1024 * 1024)
+            if (
+                total_uncompressed > _MAX_DOCX_UNCOMPRESSED_BYTES
+                or total_uncompressed > ratio_limit
+            ):
                 raise AppError(
                     code="UNSAFE_ARCHIVE",
                     message="DOCX uncompressed contents exceed safety limits.",

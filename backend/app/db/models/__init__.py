@@ -9,6 +9,7 @@ from app.db.models.job import JobDescription
 from app.db.models.project import ResumeProject
 from app.db.models.score import ResumeScore
 from app.db.models.usage import AIUsageLog
+from app.db.models.user import User, UserSession
 from app.db.models.version import ResumeVersion
 
 __all__ = [
@@ -22,5 +23,7 @@ __all__ = [
     "ResumeProject",
     "ResumeScore",
     "ResumeVersion",
+    "User",
+    "UserSession",
     "WorkflowStage",
 ]

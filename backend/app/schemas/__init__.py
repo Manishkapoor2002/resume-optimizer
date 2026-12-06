@@ -6,6 +6,13 @@ from app.schemas.analysis import (
     ResumeAnalysisResponse,
     ResumeAnalysisRunRequest,
 )
+from app.schemas.auth import (
+    AuthSessionResponse,
+    LoginRequest,
+    RegisterRequest,
+    SignedUrlResponse,
+    UserResponse,
+)
 from app.schemas.common import ErrorDetail, ErrorResponse
 from app.schemas.document import (
     ParsedResume,
@@ -81,6 +88,7 @@ from app.schemas.version import (
 
 __all__ = [
     "AIUsageLogResponse",
+    "AuthSessionResponse",
     "CategoryComparisonItem",
     "CategoryScore",
     "ChangeSummaryItem",
@@ -109,6 +117,7 @@ __all__ = [
     "JobDescriptionListResponse",
     "JobDescriptionResponse",
     "JobPasteRequest",
+    "LoginRequest",
     "ModelRegistryResponse",
     "PDFLayoutDiagnostics",
     "PDFQualityReport",
@@ -122,6 +131,7 @@ __all__ = [
     "ProjectUpdate",
     "QAStatus",
     "RegenerateSectionRequest",
+    "RegisterRequest",
     "ResumeAnalysisReport",
     "ResumeAnalysisResponse",
     "ResumeAnalysisRunRequest",
@@ -133,6 +143,7 @@ __all__ = [
     "ResumeScoreResponse",
     "ResumeVersionListResponse",
     "ResumeVersionResponse",
+    "SignedUrlResponse",
     "SubmitAnswersRequest",
     "SystemCapabilities",
     "TaskModelInfo",
@@ -141,4 +152,5 @@ __all__ = [
     "TemplateListResponse",
     "UpdateProposalsRequest",
     "UpdateVersionContentRequest",
+    "UserResponse",
 ]

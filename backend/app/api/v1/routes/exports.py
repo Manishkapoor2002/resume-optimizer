@@ -3,18 +3,30 @@
 import asyncio
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.deps import enforce_general_rate_limit, get_owned_project_or_404
+from app.core.auth import (
+    authenticate_request,
+    create_signed_download_token,
+    get_current_user,
+    verify_signed_download_token,
+)
+from app.core.config import settings
 from app.core.errors import ConflictError, NotFoundError
+from app.core.logging import audit_event
+from app.core.rate_limit import resolve_client_ip
 from app.core.security import safe_resolve_within
 from app.db.database import get_db
 from app.db.models.base import WorkflowStage
 from app.db.models.generated import GeneratedDocument
 from app.db.models.project import ResumeProject
+from app.db.models.user import User
 from app.db.models.version import ResumeVersion
+from app.schemas.auth import SignedUrlResponse
 from app.schemas.document import ParsedResume
 from app.schemas.export import (
     ExportPreviewRequest,
@@ -50,11 +62,44 @@ def get_storage_service() -> StorageService:
     return StorageService()
 
 
-async def _get_project_or_404(project_id: str, db: AsyncSession) -> ResumeProject:
+async def _authorize_export_access(
+    *,
+    project_id: str,
+    export_id: str,
+    token: str | None,
+    request: Request,
+    db: AsyncSession,
+) -> ResumeProject:
+    """Authorize export file download via short-lived signed token or authenticated session."""
     project = (
         await db.execute(select(ResumeProject).where(ResumeProject.id == project_id))
     ).scalar_one_or_none()
-    if project is None:
+    if token:
+        token_user_id = verify_signed_download_token(
+            token,
+            expected_project_id=project_id,
+            expected_export_id=export_id,
+        )
+        if project is None or project.owner_id != token_user_id:
+            audit_event(
+                "idor_or_missing_project",
+                user_id=token_user_id,
+                resource_id=project_id,
+                ip_address=resolve_client_ip(request),
+                outcome="denied",
+            )
+            raise NotFoundError(f"Project '{project_id}' was not found.", code="PROJECT_NOT_FOUND")
+        return project
+
+    user, _session = await authenticate_request(request, db)
+    if project is None or project.owner_id != user.id:
+        audit_event(
+            "idor_or_missing_project",
+            user_id=user.id,
+            resource_id=project_id,
+            ip_address=resolve_client_ip(request),
+            outcome="denied",
+        )
         raise NotFoundError(f"Project '{project_id}' was not found.", code="PROJECT_NOT_FOUND")
     return project
 
@@ -111,23 +156,22 @@ def _advance_stage(project: ResumeProject, target: WorkflowStage) -> None:
 
 
 @router.get("/exports/templates", response_model=TemplateListResponse)
-async def get_export_templates() -> TemplateListResponse:
+async def get_export_templates(_user: User = Depends(get_current_user)) -> TemplateListResponse:
     """List available resume design templates."""
     return TemplateListResponse(templates=list_templates())
 
 
 @router.get("/projects/{project_id}/exports", response_model=GeneratedDocumentListResponse)
 async def list_project_exports(
-    project_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
     db: AsyncSession = Depends(get_db),
 ) -> GeneratedDocumentListResponse:
     """List generated PDF exports for a project ordered newest first."""
-    await _get_project_or_404(project_id, db)
     rows = list(
         (
             await db.execute(
                 select(GeneratedDocument)
-                .where(GeneratedDocument.project_id == project_id)
+                .where(GeneratedDocument.project_id == project.id)
                 .order_by(GeneratedDocument.created_at.desc())
             )
         )
@@ -142,13 +186,13 @@ async def list_project_exports(
 
 @router.post("/projects/{project_id}/exports/preview", response_model=ExportPreviewResponse)
 async def preview_export_html(
-    project_id: str,
     payload: ExportPreviewRequest,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_general_rate_limit),
     db: AsyncSession = Depends(get_db),
 ) -> ExportPreviewResponse:
     """Render an auto-escaped HTML preview of a resume version for sandboxed iframe display."""
-    await _get_project_or_404(project_id, db)
-    version = await _get_version_or_404(project_id, payload.version_id, db)
+    version = await _get_version_or_404(project.id, payload.version_id, db)
     parsed = ParsedResume.model_validate(version.structured_json)
     html = render_resume_html(
         parsed,
@@ -171,14 +215,15 @@ async def preview_export_html(
     status_code=status.HTTP_201_CREATED,
 )
 async def generate_pdf_export(
-    project_id: str,
+    request: Request,
     payload: GenerateExportRequest,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_general_rate_limit),
     db: AsyncSession = Depends(get_db),
     storage: StorageService = Depends(get_storage_service),
 ) -> GeneratedDocumentResponse:
     """Generate a PDF file from an approved ResumeVersion and run automated PyMuPDF QA checks."""
-    project = await _get_project_or_404(project_id, db)
-    version = await _get_version_or_404(project_id, payload.version_id, db)
+    version = await _get_version_or_404(project.id, payload.version_id, db)
 
     if version.approval_status != "approved":
         raise ConflictError(
@@ -189,9 +234,9 @@ async def generate_pdf_export(
 
     parsed = ParsedResume.model_validate(version.structured_json)
 
-    async with project_lock_manager.acquire(project_id):
+    async with project_lock_manager.acquire(project.id):
         output_path = storage.allocate_export_path(
-            project_id,
+            project.id,
             version.version_number,
             payload.template_id,
             payload.page_size,
@@ -226,19 +271,60 @@ async def generate_pdf_export(
         _advance_stage(project, WorkflowStage.EXPORTED)
         await db.commit()
         await db.refresh(record)
+        audit_event(
+            "export_generated",
+            user_id=project.owner_id,
+            resource_id=record.id,
+            ip_address=resolve_client_ip(request),
+        )
         return GeneratedDocumentResponse.from_orm_record(record)
+
+
+@router.post(
+    "/projects/{project_id}/exports/{export_id}/signed-url",
+    response_model=SignedUrlResponse,
+)
+async def create_export_signed_url(
+    export_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    db: AsyncSession = Depends(get_db),
+) -> SignedUrlResponse:
+    """Issue short-lived signed URLs for previewing/downloading a specific export."""
+    record = await _get_export_or_404(project.id, export_id, db)
+    ttl_seconds = 300
+    token = create_signed_download_token(
+        user_id=project.owner_id,
+        project_id=project.id,
+        export_id=record.id,
+        ttl_seconds=ttl_seconds,
+    )
+    base = f"{settings.api_prefix}/projects/{project.id}/exports/{record.id}"
+    return SignedUrlResponse(
+        pdf_preview_url=f"{base}/pdf?token={token}",
+        pdf_download_url=f"{base}/pdf?download=true&token={token}",
+        markdown_download_url=f"{base}/markdown?token={token}",
+        expires_in_seconds=ttl_seconds,
+    )
 
 
 @router.get("/projects/{project_id}/exports/{export_id}/pdf")
 async def download_exported_pdf(
     project_id: str,
     export_id: str,
+    request: Request,
     download: bool = Query(default=False),
+    token: str | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
     storage: StorageService = Depends(get_storage_service),
 ) -> FileResponse:
     """Serve or download a persisted generated PDF file safely."""
-    await _get_project_or_404(project_id, db)
+    await _authorize_export_access(
+        project_id=project_id,
+        export_id=export_id,
+        token=token,
+        request=request,
+        db=db,
+    )
     record = await _get_export_or_404(project_id, export_id, db)
     exports_dir = storage.get_exports_dir(project_id)
     safe_path = safe_resolve_within(exports_dir, Path(record.pdf_path).name)
@@ -258,10 +344,18 @@ async def download_exported_pdf(
 async def download_exported_markdown(
     project_id: str,
     export_id: str,
+    request: Request,
+    token: str | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """Download canonical Markdown corresponding to an exported resume version."""
-    await _get_project_or_404(project_id, db)
+    await _authorize_export_access(
+        project_id=project_id,
+        export_id=export_id,
+        token=token,
+        request=request,
+        db=db,
+    )
     record = await _get_export_or_404(project_id, export_id, db)
     version = await _get_version_or_404(project_id, record.version_id, db)
     filename = f"resume_v{version.version_number}.md"
@@ -274,13 +368,12 @@ async def download_exported_markdown(
 
 @router.get("/projects/{project_id}/exports/versions/{version_id}/markdown")
 async def download_version_markdown(
-    project_id: str,
     version_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """Download canonical Markdown directly for a resume version."""
-    await _get_project_or_404(project_id, db)
-    version = await _get_version_or_404(project_id, version_id, db)
+    version = await _get_version_or_404(project.id, version_id, db)
     filename = f"resume_v{version.version_number}.md"
     return Response(
         content=version.markdown_content,

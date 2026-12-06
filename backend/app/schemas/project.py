@@ -29,6 +29,7 @@ class ProjectResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    owner_id: str
     title: str
     target_role: str | None
     target_seniority: str | None

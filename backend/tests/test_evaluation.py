@@ -10,12 +10,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.routes.evaluation import get_ai_router
+from app.core.auth import hash_password
 from app.db.models import (
     GeneratedDocument,
     JobDescription,
     ResumeProject,
     ResumeScore,
     ResumeVersion,
+    User,
 )
 from app.schemas.document import (
     CertificationItem,
@@ -238,7 +240,18 @@ async def test_final_evaluation_reads_real_pdf_computes_deltas_and_preserves_his
     parsed = _build_resume()
     baseline_report = _build_baseline_score_report()
 
+    owner = (await test_db_session.execute(select(User).limit(1))).scalar_one_or_none()
+    if owner is None:
+        owner = User(
+            email="eval-seed@example.com",
+            full_name="Seed Owner",
+            password_hash=hash_password("StrongPass123!"),
+        )
+        test_db_session.add(owner)
+        await test_db_session.flush()
+
     project = ResumeProject(
+        owner_id=owner.id,
         title="Staff Backend Resume",
         target_role="Staff Backend Engineer",
         target_seniority="Staff",

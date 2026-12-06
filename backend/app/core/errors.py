@@ -209,8 +209,15 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(AppError)
     async def handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
+        headers: dict[str, str] = {}
+        if (
+            exc.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+            and "retry_after_seconds" in exc.details
+        ):
+            headers["Retry-After"] = str(exc.details["retry_after_seconds"])
         return JSONResponse(
             status_code=exc.status_code,
+            headers=headers,
             content=build_error_payload(
                 code=exc.code,
                 message=exc.message,

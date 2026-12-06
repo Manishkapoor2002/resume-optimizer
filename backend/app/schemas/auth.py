@@ -1,0 +1,51 @@
+"""Pydantic schemas for authentication, sessions, and signed downloads."""
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+
+class RegisterRequest(BaseModel):
+    """User account registration request."""
+
+    email: EmailStr
+    full_name: str = Field(..., min_length=1, max_length=120)
+    password: str = Field(..., min_length=8, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    """User account login request."""
+
+    email: EmailStr
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class UserResponse(BaseModel):
+    """Public user profile returned to authenticated callers."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    email: str
+    full_name: str
+    role: str
+    is_active: bool
+    created_at: datetime
+
+
+class AuthSessionResponse(BaseModel):
+    """Session bootstrap payload after login, register, or /me check."""
+
+    user: UserResponse
+    csrf_token: str
+    access_token: str | None = None
+    expires_at: datetime
+
+
+class SignedUrlResponse(BaseModel):
+    """Short-lived signed download/preview URLs for an owned PDF export."""
+
+    pdf_preview_url: str
+    pdf_download_url: str
+    markdown_download_url: str
+    expires_in_seconds: int

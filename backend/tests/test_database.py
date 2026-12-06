@@ -7,7 +7,8 @@ from pathlib import Path
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import AIUsageLog, ResumeDocument, ResumeProject
+from app.core.auth import hash_password
+from app.db.models import AIUsageLog, ResumeDocument, ResumeProject, User
 
 
 def test_alembic_upgrade_head_on_fresh_sqlite(tmp_path: Path) -> None:
@@ -42,7 +43,15 @@ async def test_foreign_keys_and_cascade_delete(test_db_session: AsyncSession) ->
     fk_res = await test_db_session.execute(text("PRAGMA foreign_keys"))
     assert fk_res.scalar() == 1
 
-    project = ResumeProject(title="Backend Engineer Resume")
+    user = User(
+        email="owner@example.com",
+        full_name="Owner User",
+        password_hash=hash_password("StrongPass123!"),
+    )
+    test_db_session.add(user)
+    await test_db_session.flush()
+
+    project = ResumeProject(owner_id=user.id, title="Backend Engineer Resume")
     test_db_session.add(project)
     await test_db_session.flush()
 

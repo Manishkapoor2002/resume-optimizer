@@ -1,0 +1,60 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthProvider } from "@/context/AuthContext";
+import { apiClient } from "@/lib/api";
+import { AuthPage } from "@/pages/AuthPage";
+
+describe("AuthPage", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(apiClient, "getMe").mockRejectedValue(new Error("unauthenticated"));
+  });
+
+  it("validates short passwords on registration and submits login cleanly", async () => {
+    const user = userEvent.setup();
+    const loginSpy = vi.spyOn(apiClient, "login").mockResolvedValue({
+      user: {
+        id: "user-1",
+        email: "alex@example.com",
+        full_name: "Alex Morgan",
+        role: "user",
+        is_active: true,
+        created_at: "2026-12-06T00:00:00Z",
+      },
+      access_token: "tok",
+      token_type: "bearer",
+      csrf_token: "csrf",
+      expires_at: "2026-12-06T01:00:00Z",
+    });
+
+    render(
+      <AuthProvider>
+        <AuthPage />
+      </AuthProvider>
+    );
+
+    await user.click(screen.getByRole("button", { name: /^create account$/i }));
+    await user.type(screen.getByLabelText(/email address/i), "alex@example.com");
+    await user.type(screen.getByLabelText(/password/i), "short");
+    await user.click(screen.getByRole("button", { name: /^register account$/i }));
+
+    expect(
+      await screen.findByText(/password must be at least 10 characters/i)
+    ).toBeInTheDocument();
+
+    const signInTabs = screen.getAllByRole("button", { name: /^sign in$/i });
+    await user.click(signInTabs[0]);
+    const passwordInput = screen.getByLabelText(/password/i);
+    await user.clear(passwordInput);
+    await user.type(passwordInput, "StrongPassword123!");
+    await user.click(screen.getAllByRole("button", { name: /^sign in$/i })[1]);
+
+    await waitFor(() => {
+      expect(loginSpy).toHaveBeenCalledWith({
+        email: "alex@example.com",
+        password: "StrongPassword123!",
+      });
+    });
+  });
+});

@@ -4,6 +4,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.deps import (
+    enforce_ai_guardrails,
+    enforce_general_rate_limit,
+    get_owned_project_or_404,
+)
 from app.core.errors import ConflictError, NotFoundError
 from app.db.database import get_db
 from app.db.models.analysis import ResumeAnalysis
@@ -12,6 +17,7 @@ from app.db.models.document import ResumeDocument
 from app.db.models.feedback import ResumeFeedback
 from app.db.models.project import ResumeProject
 from app.db.models.score import ResumeScore
+from app.db.models.user import User
 from app.schemas.analysis import ResumeAnalysisReport
 from app.schemas.document import ParsedResume
 from app.schemas.feedback import (
@@ -38,15 +44,6 @@ router = APIRouter(prefix="/projects/{project_id}/feedback", tags=["feedback"])
 def get_ai_router() -> AIRouter:
     """FastAPI dependency returning the centralized AIRouter."""
     return AIRouter()
-
-
-async def _get_project_or_404(project_id: str, db: AsyncSession) -> ResumeProject:
-    project = (
-        await db.execute(select(ResumeProject).where(ResumeProject.id == project_id))
-    ).scalar_one_or_none()
-    if project is None:
-        raise NotFoundError(f"Project '{project_id}' was not found.", code="PROJECT_NOT_FOUND")
-    return project
 
 
 async def _get_latest_document_or_404(project_id: str, db: AsyncSession) -> ResumeDocument:
@@ -122,13 +119,12 @@ async def _load_analysis_and_score(
 
 @router.get("", response_model=ResumeFeedbackResponse)
 async def get_feedback(
-    project_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
     db: AsyncSession = Depends(get_db),
 ) -> ResumeFeedbackResponse:
     """Fetch persisted feedback questions, proposals, and enriched profile."""
-    await _get_project_or_404(project_id, db)
-    doc = await _get_latest_document_or_404(project_id, db)
-    fb = await _get_feedback_or_404(project_id, db)
+    doc = await _get_latest_document_or_404(project.id, db)
+    fb = await _get_feedback_or_404(project.id, db)
     return ResumeFeedbackResponse.from_orm_record(
         fb,
         enriched_profile=doc.enriched_profile_json,
@@ -137,14 +133,14 @@ async def get_feedback(
 
 @router.post("/questions", response_model=ResumeFeedbackResponse)
 async def generate_questions(
-    project_id: str,
     payload: GenerateQuestionsRequest | None = None,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_ai_guardrails),
     db: AsyncSession = Depends(get_db),
     ai_router: AIRouter = Depends(get_ai_router),
 ) -> ResumeFeedbackResponse:
     """Generate an initial or follow-up batch of 3-5 targeted questions."""
-    project = await _get_project_or_404(project_id, db)
-    doc = await _get_latest_document_or_404(project_id, db)
+    doc = await _get_latest_document_or_404(project.id, db)
 
     if project.privacy_acknowledged_at is None:
         raise ConflictError(
@@ -158,7 +154,7 @@ async def generate_questions(
     parsed_resume = ParsedResume.model_validate(doc.enriched_profile_json or doc.parsed_json)
     analysis_report, score_report = await _load_analysis_and_score(project.id, db)
 
-    async with project_lock_manager.acquire(project_id, "feedback questioning"):
+    async with project_lock_manager.acquire(project.id, "feedback questioning"):
         existing_fb = (
             await db.execute(
                 select(ResumeFeedback)
@@ -223,14 +219,14 @@ async def generate_questions(
 
 @router.put("/answers", response_model=ResumeFeedbackResponse)
 async def submit_answers(
-    project_id: str,
     payload: SubmitAnswersRequest,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_general_rate_limit),
     db: AsyncSession = Depends(get_db),
 ) -> ResumeFeedbackResponse:
     """Save candidate answers, skips, or answer edits."""
-    await _get_project_or_404(project_id, db)
-    doc = await _get_latest_document_or_404(project_id, db)
-    fb = await _get_feedback_or_404(project_id, db)
+    doc = await _get_latest_document_or_404(project.id, db)
+    fb = await _get_feedback_or_404(project.id, db)
 
     existing_questions = [FeedbackQuestion.model_validate(q) for q in (fb.questions_json or [])]
     updated_questions = apply_question_answers(existing_questions, payload.answers)
@@ -246,13 +242,13 @@ async def submit_answers(
 
 @router.post("/proposals", response_model=ResumeFeedbackResponse)
 async def generate_proposals(
-    project_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_ai_guardrails),
     db: AsyncSession = Depends(get_db),
     ai_router: AIRouter = Depends(get_ai_router),
 ) -> ResumeFeedbackResponse:
     """Enrich candidate profile from verified answers and generate improvement proposals."""
-    project = await _get_project_or_404(project_id, db)
-    doc = await _get_latest_document_or_404(project_id, db)
+    doc = await _get_latest_document_or_404(project.id, db)
 
     if project.privacy_acknowledged_at is None:
         raise ConflictError(
@@ -266,7 +262,7 @@ async def generate_proposals(
     original_parsed = ParsedResume.model_validate(doc.parsed_json)
     analysis_report, score_report = await _load_analysis_and_score(project.id, db)
 
-    async with project_lock_manager.acquire(project_id, "feedback proposals"):
+    async with project_lock_manager.acquire(project.id, "feedback proposals"):
         fb = (
             await db.execute(
                 select(ResumeFeedback)
@@ -328,14 +324,14 @@ async def generate_proposals(
 
 @router.put("/proposals", response_model=ResumeFeedbackResponse)
 async def update_proposal_decisions(
-    project_id: str,
     payload: UpdateProposalsRequest,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_general_rate_limit),
     db: AsyncSession = Depends(get_db),
 ) -> ResumeFeedbackResponse:
     """Persist user approve, modify, or reject decisions on improvement proposals."""
-    await _get_project_or_404(project_id, db)
-    doc = await _get_latest_document_or_404(project_id, db)
-    fb = await _get_feedback_or_404(project_id, db)
+    doc = await _get_latest_document_or_404(project.id, db)
+    fb = await _get_feedback_or_404(project.id, db)
 
     existing_proposals = [ImprovementProposal.model_validate(p) for p in (fb.proposals_json or [])]
     updated_proposals = apply_proposal_decisions(existing_proposals, payload.decisions)

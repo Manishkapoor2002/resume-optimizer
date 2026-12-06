@@ -1,12 +1,22 @@
-"""Application configuration using Pydantic Settings."""
+"""Application configuration using Pydantic Settings with fail-closed security validation."""
 
 import json
+import secrets
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+_INSECURE_SECRET_DEFAULTS = {
+    "",
+    "change-me",
+    "change-me-in-production-use-at-least-32-random-bytes",
+    "secret",
+    "dev-secret",
+}
+_EPHEMERAL_DEV_SECRET = secrets.token_urlsafe(48)
 
 
 class Settings(BaseSettings):
@@ -22,28 +32,48 @@ class Settings(BaseSettings):
     # Application
     app_name: str = "Resume Optimizer"
     app_version: str = "0.1.0"
+    app_env: Literal["development", "test", "production"] = "development"
     debug: bool = False
     api_prefix: str = "/api/v1"
 
-    # Server
+    # Server & Proxies
     host: str = "0.0.0.0"
     port: int = 8000
-
-    # CORS
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
     )
+    trusted_proxies: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["127.0.0.1"]
+    )
+
+    # Authentication & Session Security
+    auth_secret_key: str = ""
+    access_token_expire_minutes: int = 30
+    session_cookie_name: str = "ro_access_token"
+    csrf_cookie_name: str = "ro_csrf_token"
+    session_cookie_secure: bool | None = None
+    session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
 
     # Database
     database_url: str = "sqlite+aiosqlite:///./data/resume_optimizer.db"
     database_echo: bool = False
 
-    # Storage
+    # Storage & Validation Limits
     storage_path: Path = Path("./storage")
     max_file_size_mb: int = 10
+    max_request_body_bytes: int = 12 * 1024 * 1024
+    max_prompt_chars: int = 60_000
+    max_upload_pages: int = 25
+    max_extracted_chars: int = 60_000
     allowed_extensions: Annotated[set[str], NoDecode] = Field(
         default_factory=lambda: {".pdf", ".docx", ".txt", ".md"}
     )
+
+    # Rate Limits & Quotas
+    rate_limit_auth_per_minute: int = 20
+    rate_limit_ai_per_minute: int = 30
+    rate_limit_general_per_minute: int = 120
+    ai_daily_user_quota: int = 100
 
     # Google Gemini API (Backend-only)
     gemini_api_key: str = ""
@@ -87,14 +117,77 @@ class Settings(BaseSettings):
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, v: str | list[str]) -> list[str]:
-        """Parse CORS origins from JSON array, comma-separated string, or list."""
+        """Parse and validate explicit CORS origins, rejecting wildcards."""
+        origins: list[str]
+        if isinstance(v, str):
+            stripped = v.strip()
+            if not stripped:
+                raise ValueError("CORS_ORIGINS cannot be empty.")
+            if stripped.startswith("["):
+                loaded = json.loads(stripped)
+                if not isinstance(loaded, list):
+                    raise ValueError("CORS_ORIGINS JSON must be an array of origin URLs.")
+                origins = [str(origin).strip() for origin in loaded if str(origin).strip()]
+            else:
+                origins = [origin.strip() for origin in stripped.split(",") if origin.strip()]
+        else:
+            origins = [str(origin).strip() for origin in v if str(origin).strip()]
+
+        if not origins:
+            raise ValueError("CORS_ORIGINS must include at least one explicit origin.")
+        for origin in origins:
+            if "*" in origin:
+                raise ValueError(
+                    "Wildcard '*' is forbidden in CORS_ORIGINS when credentials are enabled."
+                )
+            if not origin.startswith(("http://", "https://")):
+                raise ValueError(f"Invalid CORS origin '{origin}': must start with http/https.")
+        return origins
+
+    @field_validator("trusted_proxies", mode="before")
+    @classmethod
+    def parse_trusted_proxies(cls, v: str | list[str]) -> list[str]:
+        """Parse trusted reverse-proxy IPs from JSON array or comma-separated string."""
         if isinstance(v, str):
             stripped = v.strip()
             if stripped.startswith("["):
                 loaded = json.loads(stripped)
-                return [str(origin).strip() for origin in loaded if str(origin).strip()]
-            return [origin.strip() for origin in stripped.split(",") if origin.strip()]
+                return [str(item).strip() for item in loaded if str(item).strip()]
+            return [item.strip() for item in stripped.split(",") if item.strip()]
         return v
+
+    @property
+    def cookie_secure(self) -> bool:
+        """Use Secure cookies automatically in production unless explicitly overridden."""
+        if self.session_cookie_secure is not None:
+            return self.session_cookie_secure
+        return self.app_env == "production"
+
+    @property
+    def effective_auth_secret(self) -> str:
+        """Return configured signing secret in production or ephemeral secret in dev/test."""
+        cleaned = self.auth_secret_key.strip()
+        if cleaned and cleaned not in _INSECURE_SECRET_DEFAULTS:
+            return cleaned
+        if self.app_env == "production":
+            raise ValueError("AUTH_SECRET_KEY must be a strong non-default secret in production.")
+        return _EPHEMERAL_DEV_SECRET
+
+    def validate_runtime_security(self) -> None:
+        """Fail closed at startup if production security invariants are violated."""
+        if self.app_env != "production":
+            return
+        if self.debug:
+            raise ValueError("DEBUG must be false in production.")
+        cleaned = self.auth_secret_key.strip()
+        if cleaned in _INSECURE_SECRET_DEFAULTS or len(cleaned) < 32:
+            raise ValueError(
+                "AUTH_SECRET_KEY must be set to >= 32 characters without defaults in production."
+            )
+        if not self.gemini_configured:
+            raise ValueError("GEMINI_API_KEY must be configured in production.")
+        if not self.cookie_secure:
+            raise ValueError("SESSION_COOKIE_SECURE must be enabled in production.")
 
     @property
     def gemini_configured(self) -> bool:

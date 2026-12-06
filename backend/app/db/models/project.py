@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, Enum, String
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.models.base import Base, UUIDTimestampMixin, WorkflowStage
@@ -16,14 +16,18 @@ if TYPE_CHECKING:
     from app.db.models.job import JobDescription
     from app.db.models.score import ResumeScore
     from app.db.models.usage import AIUsageLog
+    from app.db.models.user import User
     from app.db.models.version import ResumeVersion
 
 
 class ResumeProject(UUIDTimestampMixin, Base):
-    """Top-level resume optimization project."""
+    """Top-level resume optimization project scoped to an owner user."""
 
     __tablename__ = "resume_projects"
 
+    owner_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     target_role: Mapped[str | None] = mapped_column(String(200), nullable=True)
     target_seniority: Mapped[str | None] = mapped_column(String(50), nullable=True)
@@ -62,3 +66,4 @@ class ResumeProject(UUIDTimestampMixin, Base):
     ai_usage_logs: Mapped[list["AIUsageLog"]] = relationship(
         back_populates="project", cascade="all, delete-orphan", passive_deletes=True
     )
+    owner: Mapped["User"] = relationship(back_populates="projects")

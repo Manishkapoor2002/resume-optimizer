@@ -44,8 +44,38 @@ export interface HealthResponse {
   capabilities: SystemCapabilities;
 }
 
+export interface AuthUser {
+  id: string;
+  email: string;
+  full_name: string | null;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface AuthSessionResponse {
+  user: AuthUser;
+  access_token: string;
+  token_type: string;
+  csrf_token: string;
+  expires_at: string;
+}
+
+export interface AuthMeResponse {
+  user: AuthUser;
+  csrf_token: string;
+}
+
+export interface SignedUrlResponse {
+  pdf_preview_url: string;
+  pdf_download_url: string;
+  markdown_download_url: string;
+  expires_in_seconds: number;
+}
+
 export interface Project {
   id: string;
+  owner_id?: string;
   title: string;
   target_role: string | null;
   target_seniority: string | null;

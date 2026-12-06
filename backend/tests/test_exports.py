@@ -5,9 +5,11 @@ from pathlib import Path
 import pymupdf  # type: ignore[import-untyped]
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import ResumeProject, ResumeVersion
+from app.core.auth import hash_password
+from app.db.models import ResumeProject, ResumeVersion, User
 from app.schemas.document import (
     CertificationItem,
     ContactInfo,
@@ -100,7 +102,18 @@ async def _seed_project_and_version(
 ) -> tuple[ResumeProject, ResumeVersion, ParsedResume]:
     parsed = _build_sample_resume(include_script=include_script)
     markdown = structured_to_markdown(parsed)
+    owner = (await session.execute(select(User).limit(1))).scalar_one_or_none()
+    if owner is None:
+        owner = User(
+            email="exports-seed@example.com",
+            full_name="Seed Owner",
+            password_hash=hash_password("StrongPass123!"),
+        )
+        session.add(owner)
+        await session.flush()
+
     project = ResumeProject(
+        owner_id=owner.id,
         title="Backend Optimization",
         target_role="Staff Backend Engineer",
         target_seniority="Staff",

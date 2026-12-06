@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.deps import enforce_ai_guardrails, get_owned_project_or_404
 from app.core.errors import ConflictError, NotFoundError
 from app.db.database import get_db
 from app.db.models.analysis import ResumeAnalysis
@@ -11,6 +12,7 @@ from app.db.models.base import WorkflowStage
 from app.db.models.document import ResumeDocument
 from app.db.models.project import ResumeProject
 from app.db.models.score import ResumeScore
+from app.db.models.user import User
 from app.schemas.analysis import DeterministicSignals, ResumeAnalysisReport
 from app.schemas.document import ParsedResume
 from app.schemas.score import ResumeScoreResponse
@@ -24,14 +26,6 @@ router = APIRouter(prefix="/projects/{project_id}/score", tags=["scoring"])
 def get_ai_router() -> AIRouter:
     """FastAPI dependency returning the centralized AIRouter."""
     return AIRouter()
-
-
-async def _get_project_or_404(project_id: str, db: AsyncSession) -> ResumeProject:
-    result = await db.execute(select(ResumeProject).where(ResumeProject.id == project_id))
-    project = result.scalar_one_or_none()
-    if project is None:
-        raise NotFoundError(f"Project '{project_id}' was not found.", code="PROJECT_NOT_FOUND")
-    return project
 
 
 async def _get_latest_document_or_404(project_id: str, db: AsyncSession) -> ResumeDocument:
@@ -52,13 +46,13 @@ async def _get_latest_document_or_404(project_id: str, db: AsyncSession) -> Resu
 
 @router.post("", response_model=ResumeScoreResponse)
 async def run_resume_scoring(
-    project_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_ai_guardrails),
     db: AsyncSession = Depends(get_db),
     ai_router: AIRouter = Depends(get_ai_router),
 ) -> ResumeScoreResponse:
     """Score the original uploaded resume across 9 canonical categories and 3 reviewer personas."""
-    project = await _get_project_or_404(project_id, db)
-    doc = await _get_latest_document_or_404(project_id, db)
+    doc = await _get_latest_document_or_404(project.id, db)
 
     if project.privacy_acknowledged_at is None:
         raise ConflictError(
@@ -102,7 +96,7 @@ async def run_resume_scoring(
         else None
     )
 
-    async with project_lock_manager.acquire(project_id, "resume scoring"):
+    async with project_lock_manager.acquire(project.id, "resume scoring"):
         report, _model_used = await score_resume(
             parsed=parsed_resume,
             extracted_text=doc.extracted_text,
@@ -154,16 +148,15 @@ async def run_resume_scoring(
 
 @router.get("", response_model=ResumeScoreResponse)
 async def get_latest_score(
-    project_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
     db: AsyncSession = Depends(get_db),
 ) -> ResumeScoreResponse:
     """Return the latest Phase 4 critic score report for a project."""
-    await _get_project_or_404(project_id, db)
     record = (
         await db.execute(
             select(ResumeScore)
             .where(
-                ResumeScore.project_id == project_id,
+                ResumeScore.project_id == project.id,
                 ResumeScore.evaluation_target == "original",
             )
             .order_by(ResumeScore.created_at.desc())

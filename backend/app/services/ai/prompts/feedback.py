@@ -3,6 +3,8 @@
 import json
 from typing import Any
 
+from app.services.ai.prompts import wrap_untrusted_data
+
 FEEDBACK_QUESTION_SYSTEM_PROMPT = """You are an experienced career consultant and professional \
 resume writer helping a candidate strengthen their resume through targeted questioning.
 
@@ -97,10 +99,11 @@ def build_question_user_prompt(
         "analysis_report": analysis_report,
         "score_report": score_report,
     }
+    wrapped_payload = wrap_untrusted_data("RESUME_FEEDBACK_DATA", json.dumps(payload, indent=2))
     return (
         f"Generate batch {batch_number} (3-5 targeted questions) avoiding any overlap with "
         "existing_questions:\n\n"
-        f"{json.dumps(payload, indent=2)}"
+        f"{wrapped_payload}"
     )
 
 
@@ -120,8 +123,9 @@ def build_proposal_user_prompt(
         "analysis_report": analysis_report,
         "score_report": score_report,
     }
+    wrapped_payload = wrap_untrusted_data("RESUME_PROPOSAL_DATA", json.dumps(payload, indent=2))
     return (
         "Enrich the candidate profile strictly from verified answers and produce "
         "truthful improvement proposals:\n\n"
-        f"{json.dumps(payload, indent=2)}"
+        f"{wrapped_payload}"
     )

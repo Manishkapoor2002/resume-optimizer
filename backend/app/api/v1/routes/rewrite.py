@@ -4,6 +4,11 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.deps import (
+    enforce_ai_guardrails,
+    enforce_general_rate_limit,
+    get_owned_project_or_404,
+)
 from app.core.errors import ConflictError, NotFoundError
 from app.db.database import get_db
 from app.db.models.analysis import ResumeAnalysis
@@ -13,6 +18,7 @@ from app.db.models.feedback import ResumeFeedback
 from app.db.models.job import JobDescription
 from app.db.models.project import ResumeProject
 from app.db.models.score import ResumeScore
+from app.db.models.user import User
 from app.db.models.version import ResumeVersion
 from app.schemas.analysis import ResumeAnalysisReport
 from app.schemas.document import ParsedResume
@@ -36,15 +42,6 @@ router = APIRouter(prefix="/projects/{project_id}/versions", tags=["rewrite"])
 def get_ai_router() -> AIRouter:
     """FastAPI dependency returning the centralized AIRouter."""
     return AIRouter()
-
-
-async def _get_project_or_404(project_id: str, db: AsyncSession) -> ResumeProject:
-    project = (
-        await db.execute(select(ResumeProject).where(ResumeProject.id == project_id))
-    ).scalar_one_or_none()
-    if project is None:
-        raise NotFoundError(f"Project '{project_id}' was not found.", code="PROJECT_NOT_FOUND")
-    return project
 
 
 async def _get_version_or_404(
@@ -98,16 +95,15 @@ async def _get_verified_profile(project_id: str, db: AsyncSession) -> ParsedResu
 
 @router.get("", response_model=ResumeVersionListResponse)
 async def list_versions(
-    project_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
     db: AsyncSession = Depends(get_db),
 ) -> ResumeVersionListResponse:
     """List all rewritten resume versions for a project ordered newest first."""
-    await _get_project_or_404(project_id, db)
     rows = list(
         (
             await db.execute(
                 select(ResumeVersion)
-                .where(ResumeVersion.project_id == project_id)
+                .where(ResumeVersion.project_id == project.id)
                 .order_by(ResumeVersion.version_number.desc())
             )
         )
@@ -126,13 +122,13 @@ async def list_versions(
     status_code=status.HTTP_201_CREATED,
 )
 async def generate_rewritten_resume(
-    project_id: str,
     payload: GenerateRewriteRequest | None = None,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_ai_guardrails),
     db: AsyncSession = Depends(get_db),
     ai_router: AIRouter = Depends(get_ai_router),
 ) -> ResumeVersionResponse:
     """Generate a complete rewritten resume version (general or tailored to a target JD)."""
-    project = await _get_project_or_404(project_id, db)
     if project.privacy_acknowledged_at is None:
         raise ConflictError(
             "Please review and acknowledge external AI data disclosure before rewriting.",
@@ -209,7 +205,7 @@ async def generate_rewritten_resume(
         else []
     )
 
-    async with project_lock_manager.acquire(project_id, "resume rewriting"):
+    async with project_lock_manager.acquire(project.id, "resume rewriting"):
         structured, markdown, change_summary = await rewrite_full_resume(
             verified_profile=verified_profile,
             analysis_report=analysis_report,
@@ -255,26 +251,25 @@ async def generate_rewritten_resume(
 
 @router.get("/{version_id}", response_model=ResumeVersionResponse)
 async def get_version(
-    project_id: str,
     version_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
     db: AsyncSession = Depends(get_db),
 ) -> ResumeVersionResponse:
     """Fetch a single rewritten resume version."""
-    await _get_project_or_404(project_id, db)
-    version = await _get_version_or_404(project_id, version_id, db)
+    version = await _get_version_or_404(project.id, version_id, db)
     return ResumeVersionResponse.from_orm_record(version)
 
 
 @router.put("/{version_id}", response_model=ResumeVersionResponse)
 async def update_version_content(
-    project_id: str,
     version_id: str,
     payload: UpdateVersionContentRequest,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_general_rate_limit),
     db: AsyncSession = Depends(get_db),
 ) -> ResumeVersionResponse:
     """Save edits in structured or Markdown mode, syncing both and resetting approval."""
-    await _get_project_or_404(project_id, db)
-    version = await _get_version_or_404(project_id, version_id, db)
+    version = await _get_version_or_404(project.id, version_id, db)
     current_structured = ParsedResume.model_validate(version.structured_json)
 
     if payload.mode == "structured":
@@ -305,14 +300,14 @@ async def update_version_content(
     status_code=status.HTTP_201_CREATED,
 )
 async def regenerate_section(
-    project_id: str,
     version_id: str,
     payload: RegenerateSectionRequest,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_ai_guardrails),
     db: AsyncSession = Depends(get_db),
     ai_router: AIRouter = Depends(get_ai_router),
 ) -> ResumeVersionResponse:
     """Regenerate one section of an existing version, preserving all other edits."""
-    project = await _get_project_or_404(project_id, db)
     if project.privacy_acknowledged_at is None:
         raise ConflictError(
             "Please review and acknowledge external AI data disclosure before regenerating.",
@@ -323,7 +318,7 @@ async def regenerate_section(
     verified_profile = await _get_verified_profile(project.id, db)
     current_structured = ParsedResume.model_validate(parent.structured_json)
 
-    async with project_lock_manager.acquire(project_id, "section regeneration"):
+    async with project_lock_manager.acquire(project.id, "section regeneration"):
         merged_structured, merged_markdown, delta_summary = await regenerate_resume_section(
             current_structured=current_structured,
             verified_profile=verified_profile,
@@ -363,17 +358,17 @@ async def regenerate_section(
     status_code=status.HTTP_201_CREATED,
 )
 async def restore_version(
-    project_id: str,
     version_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_general_rate_limit),
     db: AsyncSession = Depends(get_db),
 ) -> ResumeVersionResponse:
     """Restore an earlier resume version as a new draft version."""
-    await _get_project_or_404(project_id, db)
-    source = await _get_version_or_404(project_id, version_id, db)
-    ver_num = await _next_version_number(project_id, db)
+    source = await _get_version_or_404(project.id, version_id, db)
+    ver_num = await _next_version_number(project.id, db)
 
     restored = ResumeVersion(
-        project_id=project_id,
+        project_id=project.id,
         job_description_id=source.job_description_id,
         parent_version_id=source.id,
         version_number=ver_num,
@@ -391,13 +386,13 @@ async def restore_version(
 
 @router.post("/{version_id}/approve", response_model=ResumeVersionResponse)
 async def approve_version(
-    project_id: str,
     version_id: str,
+    project: ResumeProject = Depends(get_owned_project_or_404),
+    _user: User = Depends(enforce_general_rate_limit),
     db: AsyncSession = Depends(get_db),
 ) -> ResumeVersionResponse:
     """Approve a rewritten resume version for Phase 8 PDF export."""
-    await _get_project_or_404(project_id, db)
-    version = await _get_version_or_404(project_id, version_id, db)
+    version = await _get_version_or_404(project.id, version_id, db)
     version.approval_status = "approved"
     version.approved_at = utc_now()
     await db.commit()

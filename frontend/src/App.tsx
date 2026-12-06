@@ -1,13 +1,20 @@
 import * as React from "react";
+import { LogOut, UserCheck } from "lucide-react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { LoadingSpinner } from "@/components/common/LoadingSpinner";
 import { AppShell } from "@/components/layout/AppShell";
+import { Button } from "@/components/ui/button";
+import { AuthProvider } from "@/context/AuthContext";
+import { useAuth } from "@/context/useAuth";
 import { apiClient } from "@/lib/api";
+import { AuthPage } from "@/pages/AuthPage";
 import { Dashboard } from "@/pages/Dashboard";
 import { ProjectDetail } from "@/pages/ProjectDetail";
 import { Settings } from "@/pages/Settings";
 import type { HealthResponse } from "@/types/api";
 
 export function AppRoutes() {
+  const { user, loading: authLoading, isAuthenticated, logout } = useAuth();
   const [health, setHealth] = React.useState<HealthResponse | null>(null);
 
   const refreshHealth = React.useCallback(async () => {
@@ -25,14 +32,40 @@ export function AppRoutes() {
 
   return (
     <AppShell health={health}>
-      <Routes>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/projects/:projectId" element={<ProjectDetail />} />
-        <Route
-          path="/settings"
-          element={<Settings health={health} onRefreshHealth={refreshHealth} />}
-        />
-      </Routes>
+      {authLoading ? (
+        <div className="py-16">
+          <LoadingSpinner label="Verifying session..." />
+        </div>
+      ) : !isAuthenticated ? (
+        <AuthPage />
+      ) : (
+        <>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-4 py-2 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5 font-medium text-foreground">
+              <UserCheck className="h-3.5 w-3.5 text-primary" />
+              Signed in as {user?.email}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => void logout()}
+            >
+              <LogOut className="mr-1.5 h-3.5 w-3.5" />
+              Sign Out
+            </Button>
+          </div>
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/projects/:projectId" element={<ProjectDetail />} />
+            <Route
+              path="/settings"
+              element={<Settings health={health} onRefreshHealth={refreshHealth} />}
+            />
+          </Routes>
+        </>
+      )}
     </AppShell>
   );
 }
@@ -40,7 +73,9 @@ export function AppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AppRoutes />
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
     </BrowserRouter>
   );
 }

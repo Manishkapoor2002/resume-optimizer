@@ -1,6 +1,8 @@
 import type {
   ApiErrorDetail,
   ApiErrorEnvelope,
+  AuthMeResponse,
+  AuthSessionResponse,
   ExportPreviewResponse,
   FinalEvaluationItem,
   FinalEvaluationListResponse,
@@ -26,6 +28,7 @@ import type {
   ResumeScore,
   ResumeVersion,
   ResumeVersionListResponse,
+  SignedUrlResponse,
   TemplateId,
   TemplateListResponse,
   TextPreviewResponse,
@@ -33,6 +36,38 @@ import type {
 } from "@/types/api";
 
 const API_BASE = "/api/v1";
+const CSRF_COOKIE_NAME = "ro_csrf_token";
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+let csrfTokenMemory: string | null = null;
+let onUnauthorizedHandler: (() => void) | null = null;
+
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  const encodedName = `${name}=`;
+  const parts = document.cookie.split(";");
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(encodedName)) {
+      return decodeURIComponent(trimmed.slice(encodedName.length));
+    }
+  }
+  return null;
+}
+
+export function setCsrfToken(token: string | null): void {
+  csrfTokenMemory = token;
+}
+
+export function getCsrfToken(): string | null {
+  return csrfTokenMemory ?? readCookie(CSRF_COOKIE_NAME);
+}
+
+export function registerUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorizedHandler = handler;
+}
 
 export class ApiClientError extends Error {
   readonly code: string;
@@ -51,11 +86,15 @@ export class ApiClientError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  const csrf = MUTATING_METHODS.has(method) ? getCsrfToken() : null;
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
+      credentials: "include",
       headers: {
         "Content-Type": "application/json",
+        ...(csrf ? { "X-CSRF-Token": csrf } : {}),
         ...(init?.headers ?? {}),
       },
       ...init,
@@ -82,6 +121,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     if (
+      response.status === 401 &&
+      !path.startsWith("/auth/login") &&
+      !path.startsWith("/auth/register")
+    ) {
+      onUnauthorizedHandler?.();
+    }
+    if (
       data &&
       typeof data === "object" &&
       "error" in data &&
@@ -104,6 +150,44 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const apiClient = {
+  async register(payload: {
+    email: string;
+    full_name?: string;
+    password: string;
+  }): Promise<AuthSessionResponse> {
+    const res = await request<AuthSessionResponse>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    setCsrfToken(res.csrf_token);
+    return res;
+  },
+
+  async login(payload: { email: string; password: string }): Promise<AuthSessionResponse> {
+    const res = await request<AuthSessionResponse>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    setCsrfToken(res.csrf_token);
+    return res;
+  },
+
+  async logout(): Promise<void> {
+    try {
+      await request<void>("/auth/logout", {
+        method: "POST",
+      });
+    } finally {
+      setCsrfToken(null);
+    }
+  },
+
+  async getMe(): Promise<AuthMeResponse> {
+    const res = await request<AuthMeResponse>("/auth/me");
+    setCsrfToken(res.csrf_token);
+    return res;
+  },
+
   getHealth(): Promise<HealthResponse> {
     return request<HealthResponse>("/health");
   },
@@ -161,6 +245,11 @@ export const apiClient = {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", `${API_BASE}/projects/${projectId}/resume/upload`);
+      xhr.withCredentials = true;
+      const csrf = getCsrfToken();
+      if (csrf) {
+        xhr.setRequestHeader("X-CSRF-Token", csrf);
+      }
 
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable && onProgress) {
@@ -336,8 +425,11 @@ export const apiClient = {
     if (title) formData.append("title", title);
     if (company) formData.append("company", company);
 
+    const csrf = getCsrfToken();
     const response = await fetch(`${API_BASE}/projects/${projectId}/jobs/upload`, {
       method: "POST",
+      credentials: "include",
+      headers: csrf ? { "X-CSRF-Token": csrf } : undefined,
       body: formData,
     });
     const data: unknown = await response.json().catch(() => null);
@@ -474,6 +566,12 @@ export const apiClient = {
     return request<GeneratedDocument>(`/projects/${projectId}/exports/generate`, {
       method: "POST",
       body: JSON.stringify(payload),
+    });
+  },
+
+  createSignedExportUrls(projectId: string, exportId: string): Promise<SignedUrlResponse> {
+    return request<SignedUrlResponse>(`/projects/${projectId}/exports/${exportId}/signed-url`, {
+      method: "POST",
     });
   },
 
