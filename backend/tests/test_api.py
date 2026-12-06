@@ -1,11 +1,12 @@
 """API endpoint, error envelope, lock, and storage cleanup tests."""
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from httpx import AsyncClient
 
+import app.core.errors as errors_module
 from app.api.v1.routes.settings import get_ai_router
 from app.core.config import Settings
 from app.core.errors import GeminiAuthError, OperationInProgressError
@@ -89,7 +90,9 @@ async def test_validation_error_uses_standard_envelope(api_client: AsyncClient) 
     assert body["error"]["code"] == "VALIDATION_ERROR"
 
 
-async def test_settings_models_and_gemini_test_endpoint(api_client: AsyncClient) -> None:
+async def test_settings_models_and_gemini_test_endpoint(
+    api_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     models_resp = await api_client.get("/api/v1/settings/models")
     assert models_resp.status_code == 200
     models_data = models_resp.json()
@@ -99,16 +102,16 @@ async def test_settings_models_and_gemini_test_endpoint(api_client: AsyncClient)
     # Mock AIRouter on FastAPI app
     mock_sdk = SimpleNamespace(
         aio=SimpleNamespace(
-            interactions=SimpleNamespace(
-                create=AsyncMock(
+            models=SimpleNamespace(
+                generate_content=AsyncMock(
                     return_value=SimpleNamespace(
-                        model="gemini-3.5-flash-lite",
-                        status="completed",
-                        output_text='{"status": "ok"}',
-                        usage=SimpleNamespace(
-                            total_input_tokens=5,
-                            total_output_tokens=5,
-                            total_tokens=10,
+                        model_version="gemini-3.5-flash-lite",
+                        text='{"status": "ok"}',
+                        parsed=None,
+                        usage_metadata=SimpleNamespace(
+                            prompt_token_count=5,
+                            candidates_token_count=5,
+                            total_token_count=10,
                         ),
                     )
                 )
@@ -134,9 +137,13 @@ async def test_settings_models_and_gemini_test_endpoint(api_client: AsyncClient)
     failing_router.test_connection.side_effect = GeminiAuthError()
     transport_app.dependency_overrides[get_ai_router] = lambda: failing_router
 
+    log_mock = Mock()
+    monkeypatch.setattr(errors_module, "logger", log_mock)
     fail_resp = await api_client.post("/api/v1/settings/test-gemini", json={})
     assert fail_resp.status_code == 502
     assert fail_resp.json()["error"]["code"] == "GEMINI_AUTH_FAILED"
+    logged_response = log_mock.warning.call_args.kwargs["response"]
+    assert logged_response == fail_resp.json()
 
 
 async def test_project_lock_manager_blocks_concurrent_runs() -> None:

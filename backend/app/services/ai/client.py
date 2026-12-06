@@ -1,11 +1,11 @@
-"""Centralized async Google Gemini client built on the v1beta Interactions API."""
+"""Centralized async Google Gemini client using the v1beta generateContent API."""
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 from google import genai
-from google.genai import _interactions_errors as interactions_errors
 from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 from pydantic import BaseModel
@@ -21,8 +21,15 @@ from app.core.errors import (
     GeminiTimeoutError,
 )
 from app.core.logging import get_logger
+from app.core.security import mask_contact_pii
 
 logger = get_logger(__name__)
+
+_RESPONSE_PREVIEW_LIMIT = 1200
+_DAILY_QUOTA_PATTERNS = re.compile(
+    r"(per\s*day|perday|limit:\s*0|retry\s+in\s+\d+h)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -68,128 +75,141 @@ class GeminiClient:
         system_prompt: str,
         user_prompt: str,
         temperature: float = 0.0,
-        max_tokens: int = 4096,
+        max_tokens: int = 8192,
         expect_json: bool = True,
         response_schema: type[BaseModel] | None = None,
+        thinking_level: str | None = None,
     ) -> AICompletionResult:
-        """Send a generation request to /v1beta/interactions with schema and error mapping."""
+        """Send a generation request to /v1beta/models/{model}:generateContent."""
         client = self._get_client()
-        payload = self._build_interaction_kwargs(
-            model=model,
+        resolved_thinking = (
+            thinking_level if thinking_level is not None else self._settings.ai_thinking_level
+        )
+        config = self._build_config(
             system_prompt=system_prompt,
-            user_prompt=user_prompt,
             temperature=temperature,
             max_tokens=max_tokens,
             expect_json=expect_json,
             response_schema=response_schema,
+            thinking_level=resolved_thinking,
         )
 
+        active_schema: type[BaseModel] | None = response_schema
+        active_thinking: str | None = resolved_thinking
         try:
-            response = await self._call_sdk(client, payload, model)
+            response = await self._call_sdk(client, model, user_prompt, config)
         except GeminiModelUnavailableError as exc:
             msg_lower = exc.message.lower()
-            if (
-                expect_json
-                and response_schema is not None
-                and any(tok in msg_lower for tok in ("schema", "response_format", "format"))
-            ):
+            retried = False
+            if active_thinking is not None and "thinking" in msg_lower:
                 logger.info(
-                    "Model rejected strict response_format schema; retrying with JSON MIME type",
+                    "Model rejected thinking_config; retrying without thinking_level",
                     model=model,
                 )
-                fallback_payload = self._build_interaction_kwargs(
+                active_thinking = None
+                retried = True
+            elif expect_json and active_schema is not None and "schema" in msg_lower:
+                logger.info(
+                    "Model rejected strict response_schema; retrying with response_mime_type JSON",
                     model=model,
-                    system_prompt=system_prompt,
-                    user_prompt=user_prompt,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    expect_json=True,
-                    response_schema=None,
                 )
-                response = await self._call_sdk(client, fallback_payload, model)
-            else:
+                active_schema = None
+                retried = True
+            if not retried:
                 raise
+            fallback_cfg = self._build_config(
+                system_prompt=system_prompt,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                expect_json=expect_json,
+                response_schema=active_schema,
+                thinking_level=active_thinking,
+            )
+            response = await self._call_sdk(client, model, user_prompt, fallback_cfg)
 
         content = _extract_text_content(response)
-        prompt_tokens, completion_tokens, total_tokens = _extract_usage(response)
-
-        resolved_model = (
-            getattr(response, "model", None) or getattr(response, "model_version", None) or model
+        usage = getattr(response, "usage_metadata", None)
+        prompt_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
+        completion_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
+        total_tokens = int(
+            getattr(usage, "total_token_count", prompt_tokens + completion_tokens) or 0
         )
+        logger.info(
+            "Gemini API response received",
+            model=str(getattr(response, "model_version", None) or model),
+            response_chars=len(content),
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+        )
+        logger.debug(
+            "Gemini API response preview",
+            model=str(getattr(response, "model_version", None) or model),
+            response_preview=mask_contact_pii(content)[:_RESPONSE_PREVIEW_LIMIT],
+            response_truncated=len(content) > _RESPONSE_PREVIEW_LIMIT,
+        )
+
         return AICompletionResult(
             content=content,
-            model=str(resolved_model),
+            model=str(getattr(response, "model_version", None) or model),
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             total_tokens=total_tokens,
         )
 
-    def _build_interaction_kwargs(
-        self,
+    @staticmethod
+    def _build_config(
         *,
-        model: str,
         system_prompt: str,
-        user_prompt: str,
         temperature: float,
         max_tokens: int,
         expect_json: bool,
         response_schema: type[BaseModel] | None,
-    ) -> dict[str, Any]:
+        thinking_level: str | None = None,
+    ) -> genai_types.GenerateContentConfig:
         kwargs: dict[str, Any] = {
-            "api_version": "v1beta",
-            "model": model,
-            "input": user_prompt,
             "system_instruction": system_prompt,
-            "generation_config": {
-                "temperature": temperature,
-                "max_output_tokens": max_tokens,
-            },
-            "timeout": float(self._settings.gemini_timeout_seconds),
+            "temperature": temperature,
+            "max_output_tokens": max_tokens,
+            "automatic_function_calling": genai_types.AutomaticFunctionCallingConfig(disable=True),
         }
+        if thinking_level:
+            kwargs["thinking_config"] = genai_types.ThinkingConfig(
+                thinking_level=thinking_level,  # type: ignore[arg-type]
+            )
         if expect_json:
             kwargs["response_mime_type"] = "application/json"
             if response_schema is not None:
-                kwargs["response_format"] = response_schema.model_json_schema()
-        return kwargs
+                kwargs["response_schema"] = response_schema
+        return genai_types.GenerateContentConfig(**kwargs)
 
     async def _call_sdk(
         self,
         client: genai.Client,
-        interaction_kwargs: dict[str, Any],
         model: str,
+        contents: str,
+        config: genai_types.GenerateContentConfig,
     ) -> Any:
-        """Execute async Gemini /v1beta/interactions.create and map SDK/transport exceptions."""
+        """Execute async Gemini v1beta generate_content call and map SDK/transport errors."""
         try:
-            return await client.aio.interactions.create(**interaction_kwargs)
-        except interactions_errors.APITimeoutError as exc:
-            raise GeminiTimeoutError(self._settings.gemini_timeout_seconds) from exc
-        except interactions_errors.APIConnectionError as exc:
-            raise GeminiError(
-                code="GEMINI_CONNECTION_ERROR",
-                message="Unable to connect to Google Gemini API.",
-                retryable=True,
-            ) from exc
-        except interactions_errors.APIStatusError as exc:
-            raise _translate_status_error(
-                status_code=int(getattr(exc, "status_code", 502) or 502),
-                detail=str(exc),
+            return await client.aio.models.generate_content(
                 model=model,
-                timeout_seconds=self._settings.gemini_timeout_seconds,
-            ) from exc
+                contents=contents,
+                config=config,
+            )
         except genai_errors.ClientError as exc:
-            raise _translate_status_error(
-                status_code=int(getattr(exc, "code", 400) or 400),
-                detail=str(getattr(exc, "message", "") or str(exc)),
-                model=model,
-                timeout_seconds=self._settings.gemini_timeout_seconds,
-            ) from exc
+            raise _translate_client_error(exc, model) from exc
         except genai_errors.ServerError as exc:
             status_code = int(getattr(exc, "code", 503) or 503)
-            raise _translate_status_error(
-                status_code=status_code,
-                detail=str(exc),
-                model=model,
-                timeout_seconds=self._settings.gemini_timeout_seconds,
+            detail = _sanitize_provider_detail(str(getattr(exc, "message", "") or str(exc)))
+            if status_code == 504:
+                raise GeminiTimeoutError(self._settings.gemini_timeout_seconds) from exc
+            raise GeminiError(
+                code="GEMINI_PROVIDER_ERROR",
+                message="Gemini API returned a transient server error.",
+                status_code=503,
+                retryable=True,
+                details={"provider_status": status_code, "provider_message": detail},
             ) from exc
         except genai_errors.APIError as exc:
             raise GeminiError(
@@ -209,104 +229,62 @@ class GeminiClient:
             ) from exc
 
 
-def _extract_usage(response: Any) -> tuple[int, int, int]:
-    usage = getattr(response, "usage", None)
-    if usage is not None:
-        prompt_tokens = int(getattr(usage, "total_input_tokens", 0) or 0)
-        completion_tokens = int(getattr(usage, "total_output_tokens", 0) or 0)
-        total_tokens = int(
-            getattr(usage, "total_tokens", prompt_tokens + completion_tokens) or 0
-        )
-        return prompt_tokens, completion_tokens, total_tokens
-
-    legacy_usage = getattr(response, "usage_metadata", None)
-    prompt_tokens = int(getattr(legacy_usage, "prompt_token_count", 0) or 0)
-    completion_tokens = int(getattr(legacy_usage, "candidates_token_count", 0) or 0)
-    total_tokens = int(
-        getattr(legacy_usage, "total_token_count", prompt_tokens + completion_tokens) or 0
-    )
-    return prompt_tokens, completion_tokens, total_tokens
-
-
-def _extract_step_text(response: Any) -> str:
-    parts: list[str] = []
-    for step in getattr(response, "steps", None) or ():
-        if getattr(step, "type", None) != "model_output":
-            continue
-        for item in getattr(step, "content", None) or ():
-            if getattr(item, "type", None) == "text":
-                text = getattr(item, "text", None)
-                if isinstance(text, str):
-                    parts.append(text)
-    if parts:
-        return "".join(parts)
-
-    out_parts: list[str] = []
-    for item in getattr(response, "outputs", None) or ():
-        if getattr(item, "type", None) == "text":
-            text = getattr(item, "text", None)
-            if isinstance(text, str):
-                out_parts.append(text)
-    return "".join(out_parts)
+def _sanitize_provider_detail(text: str) -> str:
+    cleaned = re.sub(r"AIza[0-9A-Za-z_-]{16,}", "[REDACTED]", text)
+    return cleaned.strip()[:240]
 
 
 def _extract_text_content(response: Any) -> str:
-    output_text = getattr(response, "output_text", None)
-    if isinstance(output_text, str) and output_text.strip():
-        return output_text
-
-    step_text = _extract_step_text(response)
-    if step_text.strip():
-        return step_text
-
     text = getattr(response, "text", None)
     if isinstance(text, str) and text.strip():
         return text
-
     parsed = getattr(response, "parsed", None)
     if isinstance(parsed, BaseModel):
         return parsed.model_dump_json()
-
-    status_val = getattr(response, "status", None)
-    if status_val in ("failed", "cancelled", "budget_exceeded"):
-        raise GeminiError(
-            code="GEMINI_API_ERROR",
-            message=f"Gemini interaction did not complete (status: {status_val}).",
-            status_code=502,
-            retryable=status_val == "failed",
-        )
+    candidates = getattr(response, "candidates", None)
+    candidate_list = candidates if isinstance(candidates, list) else []
+    prompt_feedback = getattr(response, "prompt_feedback", None)
+    logger.warning(
+        "Gemini response contained no extractable text",
+        model=getattr(response, "model_version", None),
+        candidate_count=len(candidate_list),
+        finish_reasons=[
+            str(getattr(candidate, "finish_reason", None)) for candidate in candidate_list
+        ],
+        block_reason=str(getattr(prompt_feedback, "block_reason", None)),
+    )
     raise GeminiMalformedResponseError("Gemini returned an empty completion payload.")
 
 
-def _translate_status_error(
-    *,
-    status_code: int,
-    detail: str,
-    model: str,
-    timeout_seconds: int,
-) -> GeminiError:
+def _translate_client_error(exc: genai_errors.ClientError, model: str) -> GeminiError:
+    status_code = int(getattr(exc, "code", 400) or 400)
+    detail = _sanitize_provider_detail(str(getattr(exc, "message", "") or str(exc)))
     if status_code in (401, 403):
         return GeminiAuthError()
     if status_code == 429:
-        return GeminiRateLimitError()
+        is_daily_exhausted = bool(_DAILY_QUOTA_PATTERNS.search(detail))
+        msg = (
+            f"Daily quota exhausted for model '{model}'."
+            if is_daily_exhausted
+            else "Gemini API rate limit or quota exceeded. Please retry shortly."
+        )
+        return GeminiRateLimitError(
+            message=msg,
+            retryable=not is_daily_exhausted,
+            details={
+                "model": model,
+                "quota_exhausted": is_daily_exhausted,
+                "provider_message": detail,
+            },
+        )
     if status_code == 404:
         return GeminiModelUnavailableError(model)
-    if status_code in (400, 422):
+    if status_code == 400:
         return GeminiModelUnavailableError(model, f"Provider rejected request: {detail}")
-    if status_code == 504:
-        return GeminiTimeoutError(timeout_seconds)
-    if status_code >= 500:
-        return GeminiError(
-            code="GEMINI_PROVIDER_ERROR",
-            message="Gemini API returned a transient server error.",
-            status_code=503,
-            retryable=True,
-            details={"provider_status": status_code},
-        )
     return GeminiError(
         code="GEMINI_CLIENT_ERROR",
         message="Gemini API rejected the request.",
         status_code=502,
-        retryable=False,
+        retryable=status_code >= 500,
         details={"provider_status": status_code},
     )

@@ -209,7 +209,7 @@ async def test_rewrite_sync_section_regen_restore_and_approval_gate(
         ]
     )
     mock_sdk = SimpleNamespace(
-        aio=SimpleNamespace(interactions=SimpleNamespace(create=mock_create))
+        aio=SimpleNamespace(models=SimpleNamespace(generate_content=mock_create))
     )
     app_settings = Settings(gemini_api_key="AIzaSyTestKey")
     mock_router = AIRouter(

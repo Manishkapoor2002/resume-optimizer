@@ -159,6 +159,8 @@ Do not redesign product features or change resume-generation behavior except whe
 - Record security-relevant events: login failures, authorization denials, upload validation failures, rate-limit events, rejected tool calls, and sensitive export/delete actions.
 - Never log passwords, access tokens, API keys, full resumes, full job descriptions, or full prompts/responses by default.
 - Redact sensitive fields and restrict log access and retention.
+- In explicit debug mode, Gemini completion diagnostics may include a truncated preview with email addresses and phone numbers masked; do not enable debug logging in production.
+- Log standardized backend error envelopes with request method, path, and status for incident diagnosis.
 - Provide user-data deletion behavior consistent with the application's retention policy, including uploaded and generated files and associated metadata.
 
 **Acceptance criteria:** logs support incident investigation without containing credentials or unnecessary resume content; deletion removes or schedules removal of user-owned data across storage and database records.

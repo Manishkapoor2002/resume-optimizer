@@ -42,5 +42,7 @@ async def retry_async(
                 max_retries=max_retries,
                 delay_seconds=delay,
                 error_type=type(exc).__name__,
+                error_code=getattr(exc, "code", None),
+                status_code=getattr(exc, "status_code", None),
             )
             await asyncio.sleep(delay)

@@ -133,13 +133,18 @@ class GeminiRateLimitError(GeminiError):
     """Raised when Gemini API returns HTTP 429 rate limiting / quota exhaustion."""
 
     def __init__(
-        self, message: str = "Gemini API rate limit or quota exceeded. Please retry shortly."
+        self,
+        message: str = "Gemini API rate limit or quota exceeded. Please retry shortly.",
+        *,
+        retryable: bool = True,
+        details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(
             code="GEMINI_RATE_LIMITED",
             message=message,
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            retryable=True,
+            retryable=retryable,
+            details=details,
         )
 
 
@@ -208,22 +213,30 @@ def register_exception_handlers(app: FastAPI) -> None:
     """Register global exception handlers returning the standard error envelope."""
 
     @app.exception_handler(AppError)
-    async def handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
+    async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
         headers: dict[str, str] = {}
         if (
             exc.status_code == status.HTTP_429_TOO_MANY_REQUESTS
             and "retry_after_seconds" in exc.details
         ):
             headers["Retry-After"] = str(exc.details["retry_after_seconds"])
+        response_payload = build_error_payload(
+            code=exc.code,
+            message=exc.message,
+            retryable=exc.retryable,
+            details=exc.details,
+        )
+        logger.warning(
+            "Backend API error response",
+            method=request.method,
+            path=request.url.path,
+            status_code=exc.status_code,
+            response=response_payload,
+        )
         return JSONResponse(
             status_code=exc.status_code,
             headers=headers,
-            content=build_error_payload(
-                code=exc.code,
-                message=exc.message,
-                retryable=exc.retryable,
-                details=exc.details,
-            ),
+            content=response_payload,
         )
 
     @app.exception_handler(RequestValidationError)

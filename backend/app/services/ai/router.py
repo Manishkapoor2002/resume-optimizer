@@ -8,22 +8,35 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, settings
-from app.core.errors import AppError
+from app.core.errors import AppError, GeminiMalformedResponseError
+from app.core.logging import get_logger
 from app.db.models.project import ResumeProject
 from app.db.models.usage import AIUsageLog
 from app.services.ai.client import AICompletionResult, GeminiClient
 from app.services.ai.model_config import AITask, ModelRegistry
-from app.services.ai.prompts import UNTRUSTED_DATA_DEFENSE_RULE
+from app.services.ai.prompts import UNTRUSTED_DATA_DEFENSE_RULE, wrap_untrusted_data
 from app.services.ai.response_parser import validate_model_response
 from app.services.ai.retry_handler import retry_async
 
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
+logger = get_logger(__name__)
 
 
 class ConnectionTestSchema(BaseModel):
     """Expected JSON response for Gemini connectivity smoke check."""
 
     status: str
+
+
+_FALLBACK_ELIGIBLE_CODES = frozenset(
+    {
+        "GEMINI_PROVIDER_ERROR",
+        "GEMINI_TIMEOUT",
+        "GEMINI_RATE_LIMITED",
+        "GEMINI_MODEL_UNAVAILABLE",
+        "GEMINI_MALFORMED_RESPONSE",
+    }
+)
 
 
 class AIRouter:
@@ -62,22 +75,82 @@ class AIRouter:
         task_cfg = self._registry.get_task_config(task)
         target_model = model_override or task_cfg.model
         start = time.perf_counter()
+        result: AICompletionResult | None = None
 
         try:
             bounded_system_prompt = f"{system_prompt}\n\n{UNTRUSTED_DATA_DEFENSE_RULE}"
-            result = await retry_async(
-                lambda: self._client.complete(
-                    model=target_model,
-                    system_prompt=bounded_system_prompt,
-                    user_prompt=user_prompt,
-                    temperature=task_cfg.temperature,
-                    max_tokens=task_cfg.max_tokens,
-                    expect_json=True,
-                    response_schema=response_schema,
-                ),
-                max_retries=self._settings.gemini_max_retries,
-            )
-            validated = validate_model_response(result.content, response_schema)
+
+            async def run_model_once(model_name: str, prompt: str) -> AICompletionResult:
+                return await retry_async(
+                    lambda: self._client.complete(
+                        model=model_name,
+                        system_prompt=bounded_system_prompt,
+                        user_prompt=prompt,
+                        temperature=task_cfg.temperature,
+                        max_tokens=task_cfg.max_tokens,
+                        expect_json=True,
+                        response_schema=response_schema,
+                    ),
+                    max_retries=self._settings.gemini_max_retries,
+                )
+
+            async def complete_with_repair(
+                model_name: str, prompt: str
+            ) -> tuple[SchemaT, AICompletionResult]:
+                completion_res = await run_model_once(model_name, prompt)
+                try:
+                    parsed = validate_model_response(completion_res.content, response_schema)
+                    return parsed, completion_res
+                except GeminiMalformedResponseError as validation_error:
+                    repair_prompt = (
+                        "Your previous response failed JSON parsing or schema validation. "
+                        "Return a corrected response as valid JSON matching the required schema. "
+                        "Preserve its meaning and do not invent facts.\n"
+                        f"Validation error: {validation_error.message}\n\n"
+                        f"{wrap_untrusted_data('invalid_model_response', completion_res.content)}"
+                    )
+                    if len(repair_prompt) > self._settings.max_prompt_chars:
+                        raise
+                    logger.warning(
+                        "Requesting one repair for malformed Gemini structured output",
+                        task_type=task_cfg.task.value,
+                        model=completion_res.model,
+                        error_code=validation_error.code,
+                    )
+                    repair_res = await run_model_once(model_name, repair_prompt)
+                    combined_res = AICompletionResult(
+                        content=repair_res.content,
+                        model=repair_res.model,
+                        prompt_tokens=completion_res.prompt_tokens + repair_res.prompt_tokens,
+                        completion_tokens=(
+                            completion_res.completion_tokens + repair_res.completion_tokens
+                        ),
+                        total_tokens=completion_res.total_tokens + repair_res.total_tokens,
+                    )
+                    return (
+                        validate_model_response(combined_res.content, response_schema),
+                        combined_res,
+                    )
+
+            try:
+                validated, result = await complete_with_repair(target_model, user_prompt)
+            except AppError as provider_error:
+                fallback_model = self._settings.gemini_default_model.strip()
+                if (
+                    provider_error.code not in _FALLBACK_ELIGIBLE_CODES
+                    or not fallback_model
+                    or fallback_model == target_model
+                ):
+                    raise
+                logger.warning(
+                    "Falling back to default Gemini model after primary failure",
+                    task_type=task_cfg.task.value,
+                    primary_model=target_model,
+                    fallback_model=fallback_model,
+                    error_code=provider_error.code,
+                )
+                validated, result = await complete_with_repair(fallback_model, user_prompt)
+
             latency_ms = int((time.perf_counter() - start) * 1000)
             await self._record_usage(
                 db=db,
@@ -100,10 +173,10 @@ class AIRouter:
                 user_id=user_id,
                 project_id=project_id,
                 task_type=task_cfg.task.value,
-                model=target_model,
-                prompt_tokens=0,
-                completion_tokens=0,
-                total_tokens=0,
+                model=result.model if result is not None else target_model,
+                prompt_tokens=result.prompt_tokens if result is not None else 0,
+                completion_tokens=result.completion_tokens if result is not None else 0,
+                total_tokens=result.total_tokens if result is not None else 0,
                 latency_ms=latency_ms,
                 success=False,
                 error_code=exc.code,
@@ -126,7 +199,7 @@ class AIRouter:
                 system_prompt='Respond strictly with valid JSON: {"status": "ok"}',
                 user_prompt="Ping",
                 temperature=0.0,
-                max_tokens=64,
+                max_tokens=256,
                 expect_json=True,
                 response_schema=ConnectionTestSchema,
             )

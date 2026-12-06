@@ -7,13 +7,13 @@ A locally hosted, AI-powered Resume Analysis and Optimization Platform built wit
 Resume Optimizer transforms existing resumes (PDF, DOCX, TXT, Markdown, and scanned PDFs via OCR) into competitive, ATS-friendly resumes through an evidence-based workflow:
 
 1. **Upload & Parse** — Extract resume sections into validated structured JSON with column-aware PDF parsing, OCR fallback, and manual editing.
-2. **Analyze** — Combine deterministic checks, spaCy NLP, and Gemini reasoning (`gemini-4-hydrogen`) to identify strengths, weaknesses, and missing details.
-3. **Score** — Evaluate the resume out of 100 across 9 canonical categories (`gemini-decision-1`) from ATS Specialist, Technical Recruiter, and Hiring Manager perspectives.
-4. **Interactive Feedback** — Answer targeted questions in small batches (`gemini-3.8-flash`) and approve, modify, or reject improvement proposals without fabricating claims.
-5. **Job Description Matching (Optional)** — Compare verified experience against a target job description (`gemini-3.8-flash`) with a separate alignment score and unmentioned-skill confirmation gate.
-6. **Rewrite & Edit** — Generate complete general or JD-tailored resumes (`gemini-4-hydrogen`) with bidirectional Markdown/JSON sync, single-section regeneration, version history, and an explicit approval gate.
+2. **Analyze** — Combine deterministic checks, spaCy NLP, and Gemini reasoning (`gemini-3-flash-preview`) to identify strengths, weaknesses, and missing details.
+3. **Score** — Evaluate the resume out of 100 across 9 canonical categories (`gemini-3.5-flash-lite`) from ATS Specialist, Technical Recruiter, and Hiring Manager perspectives.
+4. **Interactive Feedback** — Answer targeted questions in small batches (`gemini-3-flash-preview`) and approve, modify, or reject improvement proposals without fabricating claims.
+5. **Job Description Matching (Optional)** — Compare verified experience against a target job description (`gemini-3-flash-preview`) with a separate alignment score and unmentioned-skill confirmation gate.
+6. **Rewrite & Edit** — Generate complete general or JD-tailored resumes (`gemini-3-flash-preview`) with bidirectional Markdown/JSON sync, single-section regeneration, version history, and an explicit approval gate.
 7. **Design & Export PDF** — Render locally designed, offline-font PDFs (`Classic Professional`, `Modern Technical`, `Executive Professional`) in US Letter or A4 via Jinja2 + WeasyPrint with automated PyMuPDF quality checks and `.pdf`/`.md` downloads.
-8. **Final Evaluation** — Re-score the actual generated `.pdf` artifact (`gemini-4-hydrogen`) using the identical Phase 4 rubric and compare original vs. final category and optional JD alignment deltas.
+8. **Final Evaluation** — Re-score the actual generated `.pdf` artifact (`gemini-3-flash-preview`) using the identical Phase 4 rubric and compare original vs. final category and optional JD alignment deltas.
 
 ## Documentation
 
@@ -95,17 +95,17 @@ GEMINI_API_KEY="AIza..."
 | `MAX_FILE_SIZE_MB` | `10` | Maximum allowed resume/JD upload size in MB (`12 MB` total HTTP body limit) |
 
 ### Google Gemini Task Models & Temperatures
-Any blank task variable falls back to `GEMINI_DEFAULT_MODEL` (`gemini-3.5-flash-lite`):
+Any blank task variable falls back to `GEMINI_DEFAULT_MODEL` (`gemini-3.5-flash-lite`), and `AI_THINKING_LEVEL` defaults to `LOW` (`MINIMAL`/`LOW`/`MEDIUM`/`HIGH`) so Gemini reasoning models stay well within token and latency budgets:
 
 | Task | Model Env Variable | Default Model | Temp Variable | Default Temp | Purpose |
 | :--- | :--- | :--- | :--- | :---: | :--- |
 | **Extraction** | `GEMINI_EXTRACTION_MODEL` | `gemini-3.5-flash-lite` | `AI_TEMPERATURE_EXTRACTION` | `0.0` | Fast Resume/JD parsing (`response_mime_type="application/json"` + `response_schema`) |
-| **JD Matching** | `GEMINI_JD_MATCHING_MODEL` | `gemini-3.8-flash` | `AI_TEMPERATURE_JD_MATCHING` | `0.2` | Analytical comparison between verified profile & JD requirements |
-| **Analysis** | `GEMINI_ANALYSIS_MODEL` | `gemini-4-hydrogen` | `AI_TEMPERATURE_ANALYSIS` | `1.0` | Deep profile synthesis, red-flag detection & domain alignment |
-| **Scoring** | `GEMINI_SCORING_MODEL` | `gemini-decision-1` | `AI_TEMPERATURE_SCORING` | `0.0` | High-limit rubric scoring (`0–100`) across 9 categories |
-| **Evaluation** | `GEMINI_EVALUATION_MODEL` | `gemini-4-hydrogen` | `AI_TEMPERATURE_EVALUATION` | `1.0` | Final PDF re-evaluation & conflicting-signal synthesis |
-| **Feedback** | `GEMINI_FEEDBACK_MODEL` | `gemini-3.8-flash` | `AI_TEMPERATURE_FEEDBACK` | `0.2` | Targeted missing-context questions & structured proposals |
-| **Rewrite** | `GEMINI_REWRITE_MODEL` | `gemini-4-hydrogen` | `AI_TEMPERATURE_REWRITE` | `1.0` | Tailored resume rewriting with strict no-fabrication `system_instruction` |
+| **JD Matching** | `GEMINI_JD_MATCHING_MODEL` | `gemini-3-flash-preview` | `AI_TEMPERATURE_JD_MATCHING` | `0.2` | Analytical comparison between verified profile & JD requirements |
+| **Analysis** | `GEMINI_ANALYSIS_MODEL` | `gemini-3-flash-preview` | `AI_TEMPERATURE_ANALYSIS` | `1.0` | Deep profile synthesis, red-flag detection & domain alignment |
+| **Scoring** | `GEMINI_SCORING_MODEL` | `gemini-3.5-flash-lite` | `AI_TEMPERATURE_SCORING` | `0.0` | High-limit rubric scoring (`0–100`) across 9 categories |
+| **Evaluation** | `GEMINI_EVALUATION_MODEL` | `gemini-3-flash-preview` | `AI_TEMPERATURE_EVALUATION` | `1.0` | Final PDF re-evaluation & conflicting-signal synthesis |
+| **Feedback** | `GEMINI_FEEDBACK_MODEL` | `gemini-3-flash-preview` | `AI_TEMPERATURE_FEEDBACK` | `0.2` | Targeted missing-context questions & structured proposals |
+| **Rewrite** | `GEMINI_REWRITE_MODEL` | `gemini-3-flash-preview` | `AI_TEMPERATURE_REWRITE` | `1.0` | Tailored resume rewriting with strict no-fabrication `system_instruction` |
 
 ---
 

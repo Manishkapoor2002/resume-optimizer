@@ -205,7 +205,7 @@ async def test_analysis_api_privacy_gate_pii_masking_and_persistence(
         )
     )
     mock_sdk = SimpleNamespace(
-        aio=SimpleNamespace(interactions=SimpleNamespace(create=mock_create))
+        aio=SimpleNamespace(models=SimpleNamespace(generate_content=mock_create))
     )
     app_settings = Settings(gemini_api_key="AIzaSyTestKey")
     mock_router = AIRouter(
@@ -228,7 +228,7 @@ async def test_analysis_api_privacy_gate_pii_masking_and_persistence(
     assert data["model_used"] == "gemini-4-hydrogen"
 
     # Confirm PII was masked in the prompt sent to Gemini API
-    sent_prompt = mock_create.call_args.kwargs["input"]
+    sent_prompt = mock_create.call_args.kwargs["contents"]
     assert "jane.secret@example.com" not in sent_prompt
     assert "555-123-4567" not in sent_prompt
     assert "[EMAIL_REDACTED]" in sent_prompt

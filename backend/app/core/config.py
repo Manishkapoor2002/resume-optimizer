@@ -83,12 +83,13 @@ class Settings(BaseSettings):
     # Gemini Task Models (blank falls back to gemini_default_model)
     gemini_default_model: str = "gemini-3.5-flash-lite"
     gemini_extraction_model: str = "gemini-3.5-flash-lite"
-    gemini_jd_matching_model: str = "gemini-3.8-flash"
-    gemini_analysis_model: str = "gemini-4-hydrogen"
-    gemini_scoring_model: str = "gemini-decision-1"
-    gemini_evaluation_model: str = "gemini-4-hydrogen"
-    gemini_feedback_model: str = "gemini-3.8-flash"
-    gemini_rewrite_model: str = "gemini-4-hydrogen"
+    gemini_jd_matching_model: str = "gemini-3-flash-preview"
+    gemini_analysis_model: str = "gemini-3-flash-preview"
+    gemini_scoring_model: str = "gemini-3.5-flash-lite"
+    gemini_evaluation_model: str = "gemini-3-flash-preview"
+    gemini_feedback_model: str = "gemini-3-flash-preview"
+    gemini_rewrite_model: str = "gemini-3-flash-preview"
+    ai_thinking_level: Literal["MINIMAL", "LOW", "MEDIUM", "HIGH"] = "LOW"
 
     # AI Generation Parameters
     ai_temperature_extraction: float = 0.0

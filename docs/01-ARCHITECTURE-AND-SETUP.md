@@ -111,6 +111,7 @@ Requirements:
 - Support task-specific model names, system/user messages, configurable temperature, `max_tokens`, and request timeouts.
 - Support structured JSON output with graceful fallback when a model does not support `response_format={"type": "json_object"}`.
 - Implement exponential backoff retry handling in `retry_handler.py` for transient `429` rate limits and `5xx` errors; fail fast on `401`/`403` invalid API key or `404` invalid model.
+- After retries or repair attempts are exhausted for a task-specific model's transient `5xx` error, rate-limit/daily-quota `429`, `404` unavailable model, timeout, or malformed structured output, retry the task once with the configured default model when it differs; surface the sanitized provider error if fallback also fails.
 - Handle malformed JSON responses with repair/validation errors.
 - Track token usage (`prompt_tokens`, `completion_tokens`, `total_tokens`, `model`, `task_type`) in `AIUsageLog`.
 - Provide `POST /api/v1/settings/test-openrouter` to test connectivity cleanly.
