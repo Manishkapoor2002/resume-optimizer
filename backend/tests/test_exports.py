@@ -1,0 +1,265 @@
+"""Tests for Phase 8 Jinja2 HTML preview, WeasyPrint PDF export, PyMuPDF QA, and downloads."""
+
+from pathlib import Path
+
+import pymupdf  # type: ignore[import-untyped]
+import pytest
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import ResumeProject, ResumeVersion
+from app.schemas.document import (
+    CertificationItem,
+    ContactInfo,
+    EducationItem,
+    ExperienceItem,
+    ParsedResume,
+    ProjectItem,
+    SkillCategory,
+    SkillsSection,
+)
+from app.services.pdf_qa import inspect_generated_pdf
+from app.services.resume_markdown import structured_to_markdown
+from app.services.storage import StorageService
+
+
+def _build_sample_resume(*, include_script: bool = False) -> ParsedResume:
+    summary = (
+        "Staff backend engineer scaling distributed Python APIs and Kubernetes data pipelines."
+    )
+    if include_script:
+        summary += " <script>alert(1)</script>"
+    return ParsedResume(
+        contact=ContactInfo(
+            full_name="Jane Doe",
+            email="jane@example.com",
+            phone="+1-555-234-5678",
+            location="Seattle, WA",
+            linkedin="linkedin.com/in/janedoe",
+            github="github.com/janedoe",
+        ),
+        professional_summary=summary,
+        skills=SkillsSection(
+            categories=[
+                SkillCategory(name="Languages", items=["Python", "Go", "SQL"]),
+                SkillCategory(name="Systems", items=["FastAPI", "PostgreSQL", "Kafka", "Redis"]),
+            ],
+            uncategorized=["Docker", "Kubernetes"],
+        ),
+        experience=[
+            ExperienceItem(
+                id="exp-1",
+                company="CloudCo",
+                job_title="Staff Backend Engineer",
+                start_date="2022-01",
+                is_current=True,
+                location="Remote",
+                responsibilities=[
+                    "Architected low-latency FastAPI microservices serving 12,000 req/s.",
+                    "Reduced PostgreSQL query latency by 48% through index and batch tuning.",
+                ],
+                technologies=["Python", "FastAPI", "PostgreSQL"],
+            )
+        ],
+        projects=[
+            ProjectItem(
+                id="proj-1",
+                name="StreamRouter",
+                role="Lead Maintainer",
+                date_range="2024",
+                description="Built deterministic event routing worker in Python and Redis.",
+                highlights=["Handled 50k events/min at 99.98% delivery SLA."],
+                technologies=["Python", "Redis"],
+            )
+        ],
+        education=[
+            EducationItem(
+                id="edu-1",
+                institution="University of Washington",
+                degree="B.S.",
+                field_of_study="Computer Science",
+                start_date="2015",
+                end_date="2019",
+            )
+        ],
+        certifications=[
+            CertificationItem(
+                name="AWS Solutions Architect",
+                issuer="Amazon Web Services",
+                date="2023",
+            )
+        ],
+    )
+
+
+async def _seed_project_and_version(
+    session: AsyncSession,
+    *,
+    approval_status: str = "draft",
+    include_script: bool = False,
+) -> tuple[ResumeProject, ResumeVersion, ParsedResume]:
+    parsed = _build_sample_resume(include_script=include_script)
+    markdown = structured_to_markdown(parsed)
+    project = ResumeProject(
+        title="Backend Optimization",
+        target_role="Staff Backend Engineer",
+        target_seniority="Staff",
+        current_stage="rewritten",
+    )
+    session.add(project)
+    await session.flush()
+
+    version = ResumeVersion(
+        project_id=project.id,
+        version_number=1,
+        structured_json=parsed.model_dump(mode="json"),
+        markdown_content=markdown,
+        change_summary_json=[],
+        approval_status=approval_status,
+    )
+    session.add(version)
+    await session.commit()
+    return project, version, parsed
+
+
+@pytest.mark.asyncio
+async def test_templates_preview_escapes_html_and_approval_gate_blocks_draft(
+    api_client: AsyncClient,
+    test_db_session: AsyncSession,
+) -> None:
+    tpl_resp = await api_client.get("/api/v1/exports/templates")
+    assert tpl_resp.status_code == 200
+    templates = tpl_resp.json()["templates"]
+    assert {t["id"] for t in templates} == {
+        "classic_professional",
+        "modern_technical",
+        "executive_professional",
+    }
+
+    project, version, _ = await _seed_project_and_version(
+        test_db_session, approval_status="draft", include_script=True
+    )
+
+    preview_resp = await api_client.post(
+        f"/api/v1/projects/{project.id}/exports/preview",
+        json={
+            "version_id": version.id,
+            "template_id": "modern_technical",
+            "page_size": "a4",
+            "ats_mode": False,
+        },
+    )
+    assert preview_resp.status_code == 200
+    html = preview_resp.json()["html_content"]
+    assert "Jane Doe" in html
+    assert "<script>alert(1)</script>" not in html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+
+    draft_gen = await api_client.post(
+        f"/api/v1/projects/{project.id}/exports/generate",
+        json={
+            "version_id": version.id,
+            "template_id": "classic_professional",
+            "page_size": "letter",
+            "ats_mode": True,
+        },
+    )
+    assert draft_gen.status_code == 409
+    assert draft_gen.json()["error"]["code"] == "VERSION_NOT_APPROVED"
+
+
+@pytest.mark.asyncio
+async def test_generate_pdf_qa_across_templates_sizes_and_downloads(
+    api_client: AsyncClient,
+    test_db_session: AsyncSession,
+    test_storage: StorageService,
+) -> None:
+    project, version, _ = await _seed_project_and_version(
+        test_db_session, approval_status="approved"
+    )
+
+    combos = [
+        ("classic_professional", "letter", True),
+        ("modern_technical", "a4", False),
+        ("executive_professional", "letter", True),
+    ]
+    created_ids: list[str] = []
+
+    for template_id, page_size, ats_mode in combos:
+        resp = await api_client.post(
+            f"/api/v1/projects/{project.id}/exports/generate",
+            json={
+                "version_id": version.id,
+                "template_id": template_id,
+                "page_size": page_size,
+                "ats_mode": ats_mode,
+            },
+        )
+        assert resp.status_code == 201
+        data = resp.json()
+        created_ids.append(data["id"])
+        assert data["qa_status"] == "passed"
+        qa = data["qa_report"]
+        assert qa["page_count"] >= 1
+        assert qa["page_dimensions_ok"] is True
+        assert qa["selectable_text"] is True
+        assert qa["word_recall_ratio"] >= 0.95
+        assert qa["fonts_embedded_ok"] is True
+        assert qa["clipped_blocks_count"] == 0
+        assert qa["overlapping_blocks_count"] == 0
+
+    exports_dir = test_storage.get_exports_dir(project.id)
+    assert len(list(exports_dir.glob("*.pdf"))) == 3
+
+    list_resp = await api_client.get(f"/api/v1/projects/{project.id}/exports")
+    assert list_resp.status_code == 200
+    assert list_resp.json()["total"] == 3
+
+    target_id = created_ids[0]
+    pdf_resp = await api_client.get(
+        f"/api/v1/projects/{project.id}/exports/{target_id}/pdf?download=true"
+    )
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.headers["content-type"] == "application/pdf"
+    assert "attachment" in pdf_resp.headers["content-disposition"]
+    assert pdf_resp.content.startswith(b"%PDF-")
+
+    md_resp = await api_client.get(
+        f"/api/v1/projects/{project.id}/exports/{target_id}/markdown"
+    )
+    assert md_resp.status_code == 200
+    assert "text/markdown" in md_resp.headers["content-type"]
+    assert "# Jane Doe" in md_resp.text
+
+    ver_md_resp = await api_client.get(
+        f"/api/v1/projects/{project.id}/exports/versions/{version.id}/markdown"
+    )
+    assert ver_md_resp.status_code == 200
+    assert Path(test_storage.get_exports_dir(project.id)).exists()
+    assert "# Jane Doe" in ver_md_resp.text
+
+
+def test_pdf_qa_flags_sparse_overflow_and_missing_text() -> None:
+    resume = _build_sample_resume()
+
+    blank_doc = pymupdf.open()
+    blank_doc.new_page(width=612, height=792)
+    blank_bytes = blank_doc.tobytes()
+    blank_doc.close()
+
+    report, status = inspect_generated_pdf(blank_bytes, resume, "letter")
+    assert status == "failed"
+    assert report.selectable_text is False
+    assert report.word_recall_ratio == 0.0
+
+    sparse_doc = pymupdf.open()
+    p1 = sparse_doc.new_page(width=612, height=792)
+    p1.insert_text((72, 72), "Jane Doe Python Go SQL FastAPI PostgreSQL Kafka Redis")
+    p2 = sparse_doc.new_page(width=612, height=792)
+    p2.insert_text((72, 72), "Trailing bullet line only.")
+    sparse_bytes = sparse_doc.tobytes()
+    sparse_doc.close()
+
+    sparse_report, sparse_status = inspect_generated_pdf(sparse_bytes, resume, "letter")
+    assert sparse_report.sparse_last_page is True
+    assert sparse_status in {"warn", "failed"}

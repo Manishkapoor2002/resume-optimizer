@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.api.v1.routes import (
     analysis,
+    exports,
     feedback,
     health,
     jobs,
@@ -23,4 +24,5 @@ api_router.include_router(scoring.router)
 api_router.include_router(feedback.router)
 api_router.include_router(jobs.router)
 api_router.include_router(rewrite.router)
+api_router.include_router(exports.router)
 api_router.include_router(settings.router)

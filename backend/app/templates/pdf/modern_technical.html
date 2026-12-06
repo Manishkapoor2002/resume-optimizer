@@ -1,0 +1,70 @@
+{% extends "_base_resume.html" %}
+
+{% block theme_css %}
+body {
+  font-family: "Inter", "Liberation Sans", sans-serif;
+  color: #1F2937;
+}
+
+.resume-header {
+  border-left: 3pt solid #1E3A5F;
+  padding-left: 10pt;
+  margin-bottom: 10pt;
+}
+
+.candidate-name {
+  font-size: 18pt;
+  font-weight: 700;
+  color: #111827;
+}
+
+.contact-line {
+  margin-top: 3pt;
+  font-size: 8.9pt;
+  color: #4B5563;
+}
+
+h2 {
+  font-size: 10.2pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7pt;
+  color: #1E3A5F;
+  border-bottom: 1pt solid #CBD5E1;
+  padding-bottom: 2pt;
+  margin-bottom: 5.5pt;
+}
+
+.company-name {
+  color: #1E3A5F;
+  font-weight: 600;
+}
+
+.entry {
+  margin-bottom: 7.5pt;
+}
+
+{% if not ats_mode %}
+.skills-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5pt 14pt;
+}
+
+.skill-row {
+  flex: 1 1 45%;
+  min-width: 180pt;
+  margin-bottom: 0;
+}
+{% endif %}
+
+.muted {
+  color: #4B5563;
+}
+
+.tech-line {
+  margin-top: 2pt;
+  font-size: 8.7pt;
+  color: #4B5563;
+}
+{% endblock %}
