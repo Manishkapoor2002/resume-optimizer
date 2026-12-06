@@ -11,11 +11,11 @@ class SystemCapabilities(BaseModel):
     spacy_model_loaded: bool
 
 
-class OpenRouterStatus(BaseModel):
-    """Non-secret OpenRouter configuration summary."""
+class GeminiStatus(BaseModel):
+    """Non-secret Google Gemini API configuration summary."""
 
     api_key_configured: bool
-    base_url: str
+    provider: str = "google-gemini"
     default_model: str
     task_models: dict[str, str]
 
@@ -28,5 +28,5 @@ class HealthResponse(BaseModel):
     app_version: str
     database_connected: bool
     foreign_keys_enabled: bool
-    openrouter: OpenRouterStatus
+    gemini: GeminiStatus
     capabilities: SystemCapabilities

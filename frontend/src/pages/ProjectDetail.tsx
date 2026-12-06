@@ -169,7 +169,7 @@ export function ProjectDetail() {
     try {
       setDocument(await apiClient.parseResume(projId, true));
       setProject(await apiClient.getProject(projId));
-      setSaveMessage("Resume structured via OpenRouter AI.");
+      setSaveMessage("Resume structured via Gemini AI.");
     } catch (err) {
       setActionError(toApiError(err, "PARSE_FAILED", "AI extraction failed."));
     } finally {

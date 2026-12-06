@@ -1,1 +1,1 @@
-"""Centralized OpenRouter AI service package."""
+"""Centralized Google Gemini AI service package."""

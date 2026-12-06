@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiClientError, apiClient } from "@/lib/api";
-import type { HealthResponse, ModelRegistryResponse, OpenRouterTestResponse } from "@/types/api";
+import type { GeminiTestResponse, HealthResponse, ModelRegistryResponse } from "@/types/api";
 
 interface SettingsProps {
   health: HealthResponse | null;
@@ -18,7 +18,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<ApiClientError | null>(null);
   const [testing, setTesting] = React.useState(false);
-  const [testResult, setTestResult] = React.useState<OpenRouterTestResponse | null>(null);
+  const [testResult, setTestResult] = React.useState<GeminiTestResponse | null>(null);
 
   const loadSettings = React.useCallback(async () => {
     setLoading(true);
@@ -49,7 +49,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
     setError(null);
     setTestResult(null);
     try {
-      const result = await apiClient.testOpenRouter();
+      const result = await apiClient.testGemini();
       setTestResult(result);
     } catch (err) {
       setError(
@@ -58,7 +58,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
           : new ApiClientError(
               {
                 code: "TEST_FAILED",
-                message: "OpenRouter connection test failed.",
+                message: "Gemini API connection test failed.",
                 retryable: true,
                 details: {},
               },
@@ -79,8 +79,8 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Settings & System Capabilities</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Inspect backend OpenRouter configuration, per-task model routing, and native document
-          dependencies. API keys remain strictly server-side.
+          Inspect backend Google Gemini API configuration, per-task model routing, and native
+          document dependencies. API keys remain strictly server-side.
         </p>
       </div>
 
@@ -111,9 +111,9 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>OpenRouter Connection</CardTitle>
+            <CardTitle>Google Gemini API Connection</CardTitle>
             <CardDescription>
-              Configured via backend <code>.env</code> variables and never sent to the browser.
+              Configured in backend <code>.env</code> and never exposed to the browser.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
@@ -126,8 +126,8 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
               )}
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Base URL</span>
-              <span className="font-mono text-xs">{registry?.base_url}</span>
+              <span className="text-muted-foreground">Provider</span>
+              <span className="font-mono text-xs">{registry?.provider}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Default Model</span>
@@ -141,7 +141,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
             </div>
             <Button onClick={handleTestConnection} disabled={testing} className="w-full">
               <PlugZap className="h-4 w-4" />
-              {testing ? "Testing OpenRouter..." : "Test OpenRouter Connection"}
+              {testing ? "Testing Gemini API..." : "Test Gemini Connection"}
             </Button>
           </CardContent>
         </Card>

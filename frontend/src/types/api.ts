@@ -27,9 +27,9 @@ export interface SystemCapabilities {
   spacy_model_loaded: boolean;
 }
 
-export interface OpenRouterStatus {
+export interface GeminiStatus {
   api_key_configured: boolean;
-  base_url: string;
+  provider: string;
   default_model: string;
   task_models: Record<string, string>;
 }
@@ -40,7 +40,7 @@ export interface HealthResponse {
   app_version: string;
   database_connected: boolean;
   foreign_keys_enabled: boolean;
-  openrouter: OpenRouterStatus;
+  gemini: GeminiStatus;
   capabilities: SystemCapabilities;
 }
 
@@ -83,14 +83,14 @@ export interface TaskModelInfo {
 
 export interface ModelRegistryResponse {
   api_key_configured: boolean;
-  base_url: string;
+  provider: string;
   default_model: string;
   timeout_seconds: number;
   max_retries: number;
   tasks: TaskModelInfo[];
 }
 
-export interface OpenRouterTestResponse {
+export interface GeminiTestResponse {
   success: boolean;
   model_tested: string;
   latency_ms: number;

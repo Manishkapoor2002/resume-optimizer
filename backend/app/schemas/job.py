@@ -64,7 +64,7 @@ class AlignmentCategoryScore(BaseModel):
     key: AlignmentCategoryKey
     name: str
     score: int = Field(ge=0)
-    max_score: int = Field(gt=0)
+    max_score: int = Field(ge=1)
     explanation: str
 
     @model_validator(mode="after")

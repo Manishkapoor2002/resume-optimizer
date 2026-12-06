@@ -1,32 +1,26 @@
-"""Tests for centralized OpenRouterClient, RetryHandler, ResponseParser, and AIRouter."""
+"""Tests for centralized GeminiClient, RetryHandler, ResponseParser, and AIRouter."""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from openai import (
-    APITimeoutError,
-    AuthenticationError,
-    BadRequestError,
-    NotFoundError,
-    RateLimitError,
-)
+from google.genai import errors as genai_errors
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import (
-    OpenRouterAuthError,
-    OpenRouterMalformedResponseError,
-    OpenRouterModelUnavailableError,
-    OpenRouterNotConfiguredError,
-    OpenRouterTimeoutError,
+    GeminiAuthError,
+    GeminiMalformedResponseError,
+    GeminiModelUnavailableError,
+    GeminiNotConfiguredError,
+    GeminiTimeoutError,
 )
 from app.db.models import AIUsageLog
-from app.services.ai.client import OpenRouterClient
-from app.services.ai.model_config import AITask
+from app.services.ai.client import GeminiClient
+from app.services.ai.model_config import AITask, ModelRegistry
 from app.services.ai.router import AIRouter
 
 
@@ -35,45 +29,59 @@ class SampleStructuredOutput(BaseModel):
     score: int
 
 
-def _fake_openai_response(content: str, model: str = "openai/gpt-4o-mini") -> SimpleNamespace:
+def _fake_gemini_response(content: str, model: str = "gemini-3.5-flash-lite") -> SimpleNamespace:
     return SimpleNamespace(
-        model=model,
-        choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
-        usage=SimpleNamespace(prompt_tokens=15, completion_tokens=25, total_tokens=40),
+        model_version=model,
+        text=content,
+        parsed=None,
+        usage_metadata=SimpleNamespace(
+            prompt_token_count=15,
+            candidates_token_count=25,
+            total_token_count=40,
+        ),
     )
 
 
-def _httpx_response(status_code: int) -> httpx.Response:
-    return httpx.Response(
-        status_code=status_code,
-        request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"),
+def _mock_genai_sdk(generate_mock: AsyncMock) -> SimpleNamespace:
+    return SimpleNamespace(
+        aio=SimpleNamespace(
+            models=SimpleNamespace(generate_content=generate_mock),
+        )
+    )
+
+
+def _client_error(status_code: int, message: str = "error") -> genai_errors.ClientError:
+    return genai_errors.ClientError(
+        status_code,
+        {"error": {"message": message}},
+        None,
     )
 
 
 async def test_missing_api_key_raises_not_configured() -> None:
-    client = OpenRouterClient(app_settings=Settings(openrouter_api_key=""))
-    with pytest.raises(OpenRouterNotConfiguredError):
+    client = GeminiClient(app_settings=Settings(gemini_api_key=""))
+    with pytest.raises(GeminiNotConfiguredError):
         await client.complete(
-            model="openai/gpt-4o-mini",
+            model="gemini-3.5-flash-lite",
             system_prompt="sys",
             user_prompt="user",
         )
 
 
-async def test_ai_router_parses_fenced_json_and_logs_usage(test_db_session: AsyncSession) -> None:
-    mock_sdk = SimpleNamespace(
-        chat=SimpleNamespace(
-            completions=SimpleNamespace(
-                create=AsyncMock(
-                    return_value=_fake_openai_response(
-                        '```json\n{"summary": "Strong", "score": 85}\n```'
-                    )
-                )
-            )
+async def test_ai_router_parses_fenced_json_passes_schema_and_logs_usage(
+    test_db_session: AsyncSession,
+) -> None:
+    generate_mock = AsyncMock(
+        return_value=_fake_gemini_response(
+            '```json\n{"summary": "Strong", "score": 85}\n```',
+            model="gemini-4-hydrogen",
         )
     )
-    app_settings = Settings(openrouter_api_key="sk-or-test", openrouter_max_retries=1)
-    client = OpenRouterClient(app_settings=app_settings, sdk_client=mock_sdk)  # type: ignore[arg-type]
+    app_settings = Settings(_env_file=None, gemini_api_key="AIzaSyTestKey123", gemini_max_retries=1)  # type: ignore[call-arg]
+    client = GeminiClient(
+        app_settings=app_settings,
+        sdk_client=_mock_genai_sdk(generate_mock),  # type: ignore[arg-type]
+    )
     router = AIRouter(app_settings=app_settings, client=client)
 
     parsed, result = await router.generate_structured(
@@ -88,6 +96,12 @@ async def test_ai_router_parses_fenced_json_and_logs_usage(test_db_session: Asyn
     assert parsed.score == 85
     assert result.total_tokens == 40
 
+    call_kwargs = generate_mock.call_args.kwargs
+    assert call_kwargs["model"] == "gemini-4-hydrogen"
+    assert call_kwargs["config"].response_mime_type == "application/json"
+    assert call_kwargs["config"].response_schema is SampleStructuredOutput
+    assert call_kwargs["config"].temperature == 1.0
+
     logs = (await test_db_session.execute(select(AIUsageLog))).scalars().all()
     assert len(logs) == 1
     assert logs[0].success is True
@@ -95,44 +109,49 @@ async def test_ai_router_parses_fenced_json_and_logs_usage(test_db_session: Asyn
     assert logs[0].task_type == "analysis"
 
 
-async def test_response_format_unsupported_falls_back_gracefully() -> None:
-    bad_req = BadRequestError(
-        message="response_format json_object is not supported for this model",
-        response=_httpx_response(400),
-        body=None,
+async def test_response_schema_rejected_falls_back_gracefully() -> None:
+    bad_req = _client_error(400, "response_schema not supported for this experimental model")
+    generate_mock = AsyncMock(
+        side_effect=[
+            bad_req,
+            _fake_gemini_response('{"summary": "Fallback ok", "score": 70}'),
+        ]
     )
-    mock_create = AsyncMock(
-        side_effect=[bad_req, _fake_openai_response('{"summary": "Fallback ok", "score": 70}')]
+    app_settings = Settings(gemini_api_key="AIzaSyTestKey123")
+    client = GeminiClient(
+        app_settings=app_settings,
+        sdk_client=_mock_genai_sdk(generate_mock),  # type: ignore[arg-type]
     )
-    mock_sdk = SimpleNamespace(
-        chat=SimpleNamespace(completions=SimpleNamespace(create=mock_create))
-    )
-    app_settings = Settings(openrouter_api_key="sk-or-test")
-    client = OpenRouterClient(app_settings=app_settings, sdk_client=mock_sdk)  # type: ignore[arg-type]
 
     result = await client.complete(
-        model="custom/model",
+        model="gemini-custom",
         system_prompt="Return JSON",
         user_prompt="Ping",
         expect_json=True,
+        response_schema=SampleStructuredOutput,
     )
 
-    assert mock_create.call_count == 2
-    assert "response_format" in mock_create.call_args_list[0].kwargs
-    assert "response_format" not in mock_create.call_args_list[1].kwargs
+    assert generate_mock.call_count == 2
+    first_cfg = generate_mock.call_args_list[0].kwargs["config"]
+    second_cfg = generate_mock.call_args_list[1].kwargs["config"]
+    assert first_cfg.response_schema is SampleStructuredOutput
+    assert second_cfg.response_schema is None
+    assert second_cfg.response_mime_type == "application/json"
     assert "Fallback ok" in result.content
 
 
 async def test_rate_limit_retries_then_succeeds(test_db_session: AsyncSession) -> None:
-    rate_err = RateLimitError(message="429", response=_httpx_response(429), body=None)
-    mock_create = AsyncMock(
-        side_effect=[rate_err, _fake_openai_response('{"summary": "Recovered", "score": 90}')]
+    rate_err = _client_error(429, "Quota exceeded")
+    recovered = _fake_gemini_response(
+        '{"summary": "Recovered", "score": 90}',
+        model="gemini-decision-1",
     )
-    mock_sdk = SimpleNamespace(
-        chat=SimpleNamespace(completions=SimpleNamespace(create=mock_create))
+    generate_mock = AsyncMock(side_effect=[rate_err, recovered])
+    app_settings = Settings(gemini_api_key="AIzaSyTestKey123", gemini_max_retries=2)
+    client = GeminiClient(
+        app_settings=app_settings,
+        sdk_client=_mock_genai_sdk(generate_mock),  # type: ignore[arg-type]
     )
-    app_settings = Settings(openrouter_api_key="sk-or-test", openrouter_max_retries=2)
-    client = OpenRouterClient(app_settings=app_settings, sdk_client=mock_sdk)  # type: ignore[arg-type]
     router = AIRouter(app_settings=app_settings, client=client)
 
     parsed, _ = await router.generate_structured(
@@ -143,20 +162,21 @@ async def test_rate_limit_retries_then_succeeds(test_db_session: AsyncSession) -
         db=test_db_session,
     )
     assert parsed.score == 90
-    assert mock_create.call_count == 2
+    assert generate_mock.call_count == 2
+    assert generate_mock.call_args_list[0].kwargs["model"] == "gemini-decision-1"
 
 
 async def test_auth_error_fails_fast_and_logs_error(test_db_session: AsyncSession) -> None:
-    auth_err = AuthenticationError(message="Invalid key", response=_httpx_response(401), body=None)
-    mock_create = AsyncMock(side_effect=auth_err)
-    mock_sdk = SimpleNamespace(
-        chat=SimpleNamespace(completions=SimpleNamespace(create=mock_create))
+    auth_err = _client_error(403, "API key not valid")
+    generate_mock = AsyncMock(side_effect=auth_err)
+    app_settings = Settings(gemini_api_key="AIzaSyInvalidKey", gemini_max_retries=3)
+    client = GeminiClient(
+        app_settings=app_settings,
+        sdk_client=_mock_genai_sdk(generate_mock),  # type: ignore[arg-type]
     )
-    app_settings = Settings(openrouter_api_key="sk-or-invalid", openrouter_max_retries=3)
-    client = OpenRouterClient(app_settings=app_settings, sdk_client=mock_sdk)  # type: ignore[arg-type]
     router = AIRouter(app_settings=app_settings, client=client)
 
-    with pytest.raises(OpenRouterAuthError):
+    with pytest.raises(GeminiAuthError):
         await router.generate_structured(
             task=AITask.ANALYSIS,
             system_prompt="Analyze",
@@ -165,51 +185,64 @@ async def test_auth_error_fails_fast_and_logs_error(test_db_session: AsyncSessio
             db=test_db_session,
         )
 
-    assert mock_create.call_count == 1
+    assert generate_mock.call_count == 1
     logs = (await test_db_session.execute(select(AIUsageLog))).scalars().all()
     assert len(logs) == 1
     assert logs[0].success is False
-    assert logs[0].error_code == "OPENROUTER_AUTH_FAILED"
+    assert logs[0].error_code == "GEMINI_AUTH_FAILED"
 
 
 async def test_unavailable_model_timeout_and_malformed_json() -> None:
-    app_settings = Settings(openrouter_api_key="sk-or-test", openrouter_max_retries=0)
+    app_settings = Settings(gemini_api_key="AIzaSyTestKey123", gemini_max_retries=0)
 
-    not_found = NotFoundError(message="model missing", response=_httpx_response(404), body=None)
-    sdk_404 = SimpleNamespace(
-        chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(side_effect=not_found)))
+    not_found = _client_error(404, "Model not found")
+    client_404 = GeminiClient(
+        app_settings=app_settings,
+        sdk_client=_mock_genai_sdk(AsyncMock(side_effect=not_found)),  # type: ignore[arg-type]
     )
-    client_404 = OpenRouterClient(app_settings=app_settings, sdk_client=sdk_404)  # type: ignore[arg-type]
-    with pytest.raises(OpenRouterModelUnavailableError):
-        await client_404.complete(model="bad/model", system_prompt="s", user_prompt="u")
+    with pytest.raises(GeminiModelUnavailableError):
+        await client_404.complete(model="gemini-missing", system_prompt="s", user_prompt="u")
 
-    timeout_err = APITimeoutError(
-        request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
+    timeout_err = httpx.ReadTimeout("timeout")
+    client_timeout = GeminiClient(
+        app_settings=app_settings,
+        sdk_client=_mock_genai_sdk(AsyncMock(side_effect=timeout_err)),  # type: ignore[arg-type]
     )
-    sdk_timeout = SimpleNamespace(
-        chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(side_effect=timeout_err)))
-    )
-    client_timeout = OpenRouterClient(app_settings=app_settings, sdk_client=sdk_timeout)  # type: ignore[arg-type]
-    with pytest.raises(OpenRouterTimeoutError):
+    with pytest.raises(GeminiTimeoutError):
         await client_timeout.complete(
-            model="openai/gpt-4o-mini", system_prompt="s", user_prompt="u"
+            model="gemini-3.5-flash-lite", system_prompt="s", user_prompt="u"
         )
 
-    sdk_bad_json = SimpleNamespace(
-        chat=SimpleNamespace(
-            completions=SimpleNamespace(
-                create=AsyncMock(return_value=_fake_openai_response("not json at all"))
-            )
-        )
-    )
     router = AIRouter(
         app_settings=app_settings,
-        client=OpenRouterClient(app_settings=app_settings, sdk_client=sdk_bad_json),  # type: ignore[arg-type]
+        client=GeminiClient(
+            app_settings=app_settings,
+            sdk_client=_mock_genai_sdk(
+                AsyncMock(return_value=_fake_gemini_response("not json at all"))
+            ),  # type: ignore[arg-type]
+        ),
     )
-    with pytest.raises(OpenRouterMalformedResponseError):
+    with pytest.raises(GeminiMalformedResponseError):
         await router.generate_structured(
             task=AITask.EXTRACTION,
             system_prompt="s",
             user_prompt="u",
             response_schema=SampleStructuredOutput,
         )
+
+
+def test_task_model_registry_matches_user_gemini_defaults() -> None:
+    registry = ModelRegistry(Settings(_env_file=None, gemini_api_key="AIzaTest"))  # type: ignore[call-arg]
+    models = registry.get_task_model_map()
+    assert models == {
+        "extraction": "gemini-3.5-flash-lite",
+        "analysis": "gemini-4-hydrogen",
+        "scoring": "gemini-decision-1",
+        "feedback": "gemini-3.8-flash",
+        "jd_matching": "gemini-3.8-flash",
+        "rewrite": "gemini-4-hydrogen",
+        "evaluation": "gemini-4-hydrogen",
+    }
+    assert registry.get_task_config(AITask.ANALYSIS).temperature == 1.0
+    assert registry.get_task_config(AITask.SCORING).temperature == 0.0
+    assert registry.get_task_config(AITask.REWRITE).temperature == 1.0

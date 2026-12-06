@@ -5,7 +5,7 @@ from typing import Any
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import OpenRouterMalformedResponseError
+from app.core.errors import GeminiMalformedResponseError
 from app.schemas.analysis import ResumeAnalysisReport
 from app.schemas.document import (
     CertificationItem,
@@ -223,7 +223,7 @@ def _merge_section_payload(
         setattr(updated, section, validated_list)
         return updated
     except ValidationError as exc:
-        raise OpenRouterMalformedResponseError(
+        raise GeminiMalformedResponseError(
             f"AI returned invalid data for section '{section}': {exc.error_count()} errors."
         ) from exc
 

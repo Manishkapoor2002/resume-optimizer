@@ -1,4 +1,4 @@
-"""Task-based OpenRouter model registry and configuration resolver."""
+"""Task-based Gemini model registry and configuration resolver."""
 
 from dataclasses import dataclass
 from enum import StrEnum
@@ -41,34 +41,34 @@ _DEFAULT_MAX_TOKENS: dict[AITask, int] = {
 
 
 class ModelRegistry:
-    """Resolves per-task OpenRouter model names and generation parameters."""
+    """Resolves per-task Gemini model IDs and generation parameters."""
 
     def __init__(self, app_settings: Settings | None = None) -> None:
         self._settings = app_settings or settings
 
     def get_task_config(self, task: AITask | str) -> TaskConfig:
-        """Resolve model, temperature, and token limits for a task."""
+        """Resolve Gemini model, temperature, and token limits for a task."""
         resolved_task = task if isinstance(task, AITask) else AITask(task)
         override_model = self._get_override_model(resolved_task)
-        model = override_model or self._settings.openrouter_default_model
+        model = override_model or self._settings.gemini_default_model
         temperature = self._settings.get_temperature_for_task(resolved_task.value)
         return TaskConfig(
             task=resolved_task,
             model=model,
             temperature=temperature,
-            is_override=bool(override_model),
+            is_override=bool(override_model and model != self._settings.gemini_default_model),
             max_tokens=_DEFAULT_MAX_TOKENS.get(resolved_task, 4096),
         )
 
     def _get_override_model(self, task: AITask) -> str:
         mapping = {
-            AITask.EXTRACTION: self._settings.openrouter_extraction_model,
-            AITask.ANALYSIS: self._settings.openrouter_analysis_model,
-            AITask.SCORING: self._settings.openrouter_scoring_model,
-            AITask.FEEDBACK: self._settings.openrouter_feedback_model,
-            AITask.JD_MATCHING: self._settings.openrouter_jd_matching_model,
-            AITask.REWRITE: self._settings.openrouter_rewrite_model,
-            AITask.EVALUATION: self._settings.openrouter_evaluation_model,
+            AITask.EXTRACTION: self._settings.gemini_extraction_model,
+            AITask.ANALYSIS: self._settings.gemini_analysis_model,
+            AITask.SCORING: self._settings.gemini_scoring_model,
+            AITask.FEEDBACK: self._settings.gemini_feedback_model,
+            AITask.JD_MATCHING: self._settings.gemini_jd_matching_model,
+            AITask.REWRITE: self._settings.gemini_rewrite_model,
+            AITask.EVALUATION: self._settings.gemini_evaluation_model,
         }
         return mapping[task].strip()
 
@@ -77,5 +77,5 @@ class ModelRegistry:
         return [self.get_task_config(task) for task in AITask]
 
     def get_task_model_map(self) -> dict[str, str]:
-        """Return a simple mapping of task name -> resolved model ID."""
+        """Return a mapping of task name -> resolved Gemini model ID."""
         return {cfg.task.value: cfg.model for cfg in self.list_task_configs()}

@@ -1,4 +1,4 @@
-"""Isolated FastAPI backend runner for Playwright E2E tests (mocked OpenRouter only)."""
+"""Isolated FastAPI backend runner for Playwright E2E tests (mocked Gemini API only)."""
 
 from __future__ import annotations
 
@@ -132,7 +132,7 @@ def _e2e_parsed_resume() -> ParsedResume:
 
 
 class MockE2EAIRouter(AIRouter):
-    """Deterministic OpenRouter stand-in for E2E browser validation."""
+    """Deterministic Gemini AIRouter stand-in for E2E browser validation."""
 
     async def generate_structured(  # type: ignore[override]
         self,

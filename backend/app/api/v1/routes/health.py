@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.database import check_database_health, get_db
-from app.schemas.health import HealthResponse, OpenRouterStatus, SystemCapabilities
+from app.schemas.health import GeminiStatus, HealthResponse, SystemCapabilities
 from app.services.ai.model_config import ModelRegistry
 
 router = APIRouter(tags=["health"])
@@ -35,7 +35,7 @@ def _check_spacy_model_available() -> bool:
 
 @router.get("/health", response_model=HealthResponse)
 async def get_health(db: AsyncSession = Depends(get_db)) -> HealthResponse:
-    """Return database health, non-secret OpenRouter status, and OS capabilities."""
+    """Return database health, non-secret Gemini status, and OS capabilities."""
     db_connected = False
     fk_enabled = False
     try:
@@ -56,10 +56,9 @@ async def get_health(db: AsyncSession = Depends(get_db)) -> HealthResponse:
         app_version=settings.app_version,
         database_connected=db_connected,
         foreign_keys_enabled=fk_enabled,
-        openrouter=OpenRouterStatus(
-            api_key_configured=settings.openrouter_configured,
-            base_url=settings.openrouter_base_url,
-            default_model=settings.openrouter_default_model,
+        gemini=GeminiStatus(
+            api_key_configured=settings.gemini_configured,
+            default_model=settings.gemini_default_model,
             task_models=registry.get_task_model_map(),
         ),
         capabilities=capabilities,

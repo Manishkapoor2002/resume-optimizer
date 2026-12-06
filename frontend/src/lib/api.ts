@@ -4,13 +4,13 @@ import type {
   ExportPreviewResponse,
   FinalEvaluationItem,
   FinalEvaluationListResponse,
+  GeminiTestResponse,
   GeneratedDocument,
   GeneratedDocumentListResponse,
   HealthResponse,
   JobDescription,
   JobDescriptionListResponse,
   ModelRegistryResponse,
-  OpenRouterTestResponse,
   PageSize,
   ParsedResume,
   Project,
@@ -146,8 +146,8 @@ export const apiClient = {
     return request<ModelRegistryResponse>("/settings/models");
   },
 
-  testOpenRouter(model?: string): Promise<OpenRouterTestResponse> {
-    return request<OpenRouterTestResponse>("/settings/test-openrouter", {
+  testGemini(model?: string): Promise<GeminiTestResponse> {
+    return request<GeminiTestResponse>("/settings/test-gemini", {
       method: "POST",
       body: JSON.stringify(model ? { model } : {}),
     });

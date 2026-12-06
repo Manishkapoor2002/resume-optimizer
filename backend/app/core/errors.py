@@ -82,8 +82,8 @@ class OperationInProgressError(ConflictError):
         )
 
 
-class OpenRouterError(AppError):
-    """Base error for centralized OpenRouter AI service failures."""
+class GeminiError(AppError):
+    """Base error for centralized Gemini API service failures."""
 
     def __init__(
         self,
@@ -103,55 +103,55 @@ class OpenRouterError(AppError):
         )
 
 
-class OpenRouterNotConfiguredError(OpenRouterError):
-    """Raised when OpenRouter API key is missing."""
+class GeminiNotConfiguredError(GeminiError):
+    """Raised when GEMINI_API_KEY is missing."""
 
     def __init__(self) -> None:
         super().__init__(
-            code="OPENROUTER_NOT_CONFIGURED",
-            message="OpenRouter API key is not configured on the backend.",
+            code="GEMINI_NOT_CONFIGURED",
+            message="Gemini API key is not configured on the backend.",
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             retryable=False,
         )
 
 
-class OpenRouterAuthError(OpenRouterError):
-    """Raised when OpenRouter rejects authentication (401/403)."""
+class GeminiAuthError(GeminiError):
+    """Raised when Gemini API rejects authentication (401/403)."""
 
     def __init__(
-        self, message: str = "OpenRouter authentication failed. Check your API key."
+        self, message: str = "Gemini API authentication failed. Check your GEMINI_API_KEY."
     ) -> None:
         super().__init__(
-            code="OPENROUTER_AUTH_FAILED",
+            code="GEMINI_AUTH_FAILED",
             message=message,
             status_code=status.HTTP_502_BAD_GATEWAY,
             retryable=False,
         )
 
 
-class OpenRouterRateLimitError(OpenRouterError):
-    """Raised when OpenRouter returns HTTP 429 rate limiting."""
+class GeminiRateLimitError(GeminiError):
+    """Raised when Gemini API returns HTTP 429 rate limiting / quota exhaustion."""
 
     def __init__(
-        self, message: str = "OpenRouter rate limit exceeded. Please retry shortly."
+        self, message: str = "Gemini API rate limit or quota exceeded. Please retry shortly."
     ) -> None:
         super().__init__(
-            code="OPENROUTER_RATE_LIMITED",
+            code="GEMINI_RATE_LIMITED",
             message=message,
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             retryable=True,
         )
 
 
-class OpenRouterModelUnavailableError(OpenRouterError):
-    """Raised when the configured model is unavailable or unsupported."""
+class GeminiModelUnavailableError(GeminiError):
+    """Raised when the configured Gemini model is unavailable or rejects parameters."""
 
     def __init__(self, model: str, detail: str = "") -> None:
-        msg = f"Configured OpenRouter model '{model}' is unavailable."
+        msg = f"Configured Gemini model '{model}' is unavailable."
         if detail:
             msg = f"{msg} {detail}"
         super().__init__(
-            code="OPENROUTER_MODEL_UNAVAILABLE",
+            code="GEMINI_MODEL_UNAVAILABLE",
             message=msg,
             status_code=status.HTTP_502_BAD_GATEWAY,
             retryable=False,
@@ -159,27 +159,27 @@ class OpenRouterModelUnavailableError(OpenRouterError):
         )
 
 
-class OpenRouterTimeoutError(OpenRouterError):
-    """Raised when an OpenRouter request times out."""
+class GeminiTimeoutError(GeminiError):
+    """Raised when a Gemini API request times out."""
 
     def __init__(self, timeout_seconds: int) -> None:
         super().__init__(
-            code="OPENROUTER_TIMEOUT",
-            message=f"OpenRouter request timed out after {timeout_seconds}s.",
+            code="GEMINI_TIMEOUT",
+            message=f"Gemini API request timed out after {timeout_seconds}s.",
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
             retryable=True,
             details={"timeout_seconds": timeout_seconds},
         )
 
 
-class OpenRouterMalformedResponseError(OpenRouterError):
-    """Raised when the AI response cannot be parsed or validated against schema."""
+class GeminiMalformedResponseError(GeminiError):
+    """Raised when Gemini returns an unparseable or schema-invalid response."""
 
     def __init__(
-        self, message: str = "AI returned a malformed or invalid structured response."
+        self, message: str = "Gemini returned a malformed or invalid structured response."
     ) -> None:
         super().__init__(
-            code="OPENROUTER_MALFORMED_RESPONSE",
+            code="GEMINI_MALFORMED_RESPONSE",
             message=message,
             status_code=status.HTTP_502_BAD_GATEWAY,
             retryable=True,

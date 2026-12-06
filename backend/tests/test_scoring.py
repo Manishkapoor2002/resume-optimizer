@@ -21,7 +21,7 @@ from app.schemas.document import (
     SkillsSection,
 )
 from app.schemas.score import CANONICAL_CATEGORIES, CategoryScore, ResumeScoreReport
-from app.services.ai.client import OpenRouterClient
+from app.services.ai.client import GeminiClient
 from app.services.ai.router import AIRouter
 from app.services.resume_analyzer import compute_deterministic_signals
 from app.services.resume_scoring import compute_deterministic_subscores
@@ -172,20 +172,23 @@ async def test_scoring_api_enforces_math_clamping_and_persists_report(
     inflated_payload = _sample_ai_score_payload(inflate_ai_scores=True)
     mock_create = AsyncMock(
         return_value=SimpleNamespace(
-            model="openai/gpt-4o-mini",
-            choices=[
-                SimpleNamespace(message=SimpleNamespace(content=json.dumps(inflated_payload)))
-            ],
-            usage=SimpleNamespace(prompt_tokens=250, completion_tokens=220, total_tokens=470),
+            model_version="gemini-decision-1",
+            text=json.dumps(inflated_payload),
+            parsed=None,
+            usage_metadata=SimpleNamespace(
+                prompt_token_count=250,
+                candidates_token_count=220,
+                total_token_count=470,
+            ),
         )
     )
     mock_sdk = SimpleNamespace(
-        chat=SimpleNamespace(completions=SimpleNamespace(create=mock_create))
+        aio=SimpleNamespace(models=SimpleNamespace(generate_content=mock_create))
     )
-    app_settings = Settings(openrouter_api_key="sk-or-test")
+    app_settings = Settings(gemini_api_key="AIzaSyTestKey")
     mock_router = AIRouter(
         app_settings=app_settings,
-        client=OpenRouterClient(app_settings=app_settings, sdk_client=mock_sdk),  # type: ignore[arg-type]
+        client=GeminiClient(app_settings=app_settings, sdk_client=mock_sdk),  # type: ignore[arg-type]
     )
     transport_app = api_client._transport.app  # type: ignore[attr-defined]
     transport_app.dependency_overrides[get_ai_router] = lambda: mock_router

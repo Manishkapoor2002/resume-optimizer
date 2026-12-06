@@ -13,38 +13,38 @@ from app.services.ai.model_config import AITask, ModelRegistry
 
 def test_model_registry_falls_back_to_default() -> None:
     cfg = Settings(
-        openrouter_api_key="test-key",
-        openrouter_default_model="openai/gpt-4o-mini",
-        openrouter_analysis_model="anthropic/claude-3.5-sonnet",
-        openrouter_scoring_model="",
+        gemini_api_key="AIzaTestKey123",
+        gemini_default_model="gemini-3.5-flash-lite",
+        gemini_analysis_model="gemini-4-hydrogen",
+        gemini_scoring_model="",
     )
     registry = ModelRegistry(cfg)
 
     analysis_cfg = registry.get_task_config(AITask.ANALYSIS)
     scoring_cfg = registry.get_task_config(AITask.SCORING)
 
-    assert analysis_cfg.model == "anthropic/claude-3.5-sonnet"
+    assert analysis_cfg.model == "gemini-4-hydrogen"
     assert analysis_cfg.is_override is True
-    assert scoring_cfg.model == "openai/gpt-4o-mini"
+    assert scoring_cfg.model == "gemini-3.5-flash-lite"
     assert scoring_cfg.is_override is False
     assert scoring_cfg.temperature == 0.0
 
 
-def test_openrouter_configured_property() -> None:
-    assert Settings(openrouter_api_key="").openrouter_configured is False
-    assert Settings(openrouter_api_key="   ").openrouter_configured is False
-    assert Settings(openrouter_api_key="sk-or-v1-abc").openrouter_configured is True
+def test_gemini_configured_property() -> None:
+    assert Settings(gemini_api_key="").gemini_configured is False
+    assert Settings(gemini_api_key="   ").gemini_configured is False
+    assert Settings(gemini_api_key="AIzaSyAbc123").gemini_configured is True
 
 
 def test_redact_secrets_masks_keys_and_headers() -> None:
     payload = {
-        "api_key": "sk-or-v1-supersecret12345",
-        "message": "Authorization: Bearer sk-or-v1-abcdef123456 failed",
-        "nested": ["sk-1234567890abcdef1234"],
+        "api_key": "AIzaSySuperSecretGeminiKey12345",
+        "message": "Authorization: Bearer AIzaSyBearerSecret123456 failed",
+        "nested": ["AIzaSyNestedSecretKey1234567890"],
     }
     redacted = redact_secrets(payload)
     assert redacted["api_key"] == "[REDACTED]"
-    assert "sk-or-v1" not in redacted["message"]
+    assert "AIzaSy" not in redacted["message"]
     assert "[REDACTED]" in redacted["message"]
     assert redacted["nested"] == ["[REDACTED]"]
 

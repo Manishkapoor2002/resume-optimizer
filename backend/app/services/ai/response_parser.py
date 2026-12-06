@@ -6,7 +6,7 @@ from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from app.core.errors import OpenRouterMalformedResponseError
+from app.core.errors import GeminiMalformedResponseError
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
@@ -17,7 +17,7 @@ def extract_json_text(raw_content: str) -> str:
     """Strip markdown code fences or surrounding prose to locate JSON payload."""
     stripped = raw_content.strip()
     if not stripped:
-        raise OpenRouterMalformedResponseError("AI returned an empty response.")
+        raise GeminiMalformedResponseError("AI returned an empty response.")
 
     fence_match = _CODE_FENCE_RE.match(stripped)
     if fence_match:
@@ -27,7 +27,7 @@ def extract_json_text(raw_content: str) -> str:
     first_bracket = stripped.find("[")
     candidates = [idx for idx in (first_brace, first_bracket) if idx != -1]
     if not candidates:
-        raise OpenRouterMalformedResponseError(
+        raise GeminiMalformedResponseError(
             "AI response did not contain a JSON object or array."
         )
 
@@ -35,7 +35,7 @@ def extract_json_text(raw_content: str) -> str:
     end_char = "}" if stripped[start] == "{" else "]"
     end = stripped.rfind(end_char)
     if end == -1 or end < start:
-        raise OpenRouterMalformedResponseError("AI response contained truncated JSON.")
+        raise GeminiMalformedResponseError("AI response contained truncated JSON.")
 
     return stripped[start : end + 1]
 
@@ -46,9 +46,9 @@ def parse_json_response(raw_content: str) -> dict[str, object] | list[object]:
     try:
         parsed = json.loads(json_text)
     except json.JSONDecodeError as exc:
-        raise OpenRouterMalformedResponseError(f"AI returned invalid JSON: {exc.msg}.") from exc
+        raise GeminiMalformedResponseError(f"AI returned invalid JSON: {exc.msg}.") from exc
     if not isinstance(parsed, (dict, list)):
-        raise OpenRouterMalformedResponseError("AI JSON root must be an object or array.")
+        raise GeminiMalformedResponseError("AI JSON root must be an object or array.")
     return parsed
 
 
@@ -58,6 +58,6 @@ def validate_model_response(raw_content: str, schema: type[ModelT]) -> ModelT:
     try:
         return schema.model_validate(parsed)
     except ValidationError as exc:
-        raise OpenRouterMalformedResponseError(
+        raise GeminiMalformedResponseError(
             f"AI JSON failed schema validation ({schema.__name__}): {exc.error_count()} errors."
         ) from exc

@@ -43,7 +43,7 @@ from app.schemas.feedback import (
     SubmitAnswersRequest,
     UpdateProposalsRequest,
 )
-from app.schemas.health import HealthResponse, OpenRouterStatus, SystemCapabilities
+from app.schemas.health import GeminiStatus, HealthResponse, SystemCapabilities
 from app.schemas.job import (
     ConfirmUnmentionedSkillsRequest,
     JobAlignmentReport,
@@ -64,9 +64,9 @@ from app.schemas.score import (
     ResumeScoreResponse,
 )
 from app.schemas.settings import (
+    GeminiTestRequest,
+    GeminiTestResponse,
     ModelRegistryResponse,
-    OpenRouterTestRequest,
-    OpenRouterTestResponse,
     TaskModelInfo,
 )
 from app.schemas.usage import AIUsageLogResponse
@@ -94,6 +94,9 @@ __all__ = [
     "FinalEvaluationItem",
     "FinalEvaluationListResponse",
     "FinalEvaluationRequest",
+    "GeminiStatus",
+    "GeminiTestRequest",
+    "GeminiTestResponse",
     "GenerateExportRequest",
     "GenerateQuestionsRequest",
     "GenerateRewriteRequest",
@@ -107,9 +110,6 @@ __all__ = [
     "JobDescriptionResponse",
     "JobPasteRequest",
     "ModelRegistryResponse",
-    "OpenRouterStatus",
-    "OpenRouterTestRequest",
-    "OpenRouterTestResponse",
     "PDFLayoutDiagnostics",
     "PDFQualityReport",
     "PageSize",

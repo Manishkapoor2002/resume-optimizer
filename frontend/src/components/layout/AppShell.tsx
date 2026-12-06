@@ -53,7 +53,9 @@ export function AppShell({ health, children }: AppShellProps) {
         </nav>
         <div className="border-t p-4 text-xs text-muted-foreground">
           <p className="font-medium text-foreground">Local-First Platform</p>
-          <p className="mt-1">Files stored locally; extracted text sent to OpenRouter on demand.</p>
+          <p className="mt-1">
+            Files stored locally; extracted text sent to Google Gemini API on demand.
+          </p>
         </div>
       </aside>
 

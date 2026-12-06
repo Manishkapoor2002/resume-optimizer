@@ -65,8 +65,8 @@ async def test_security_secret_redaction_storage_isolation_and_path_traversal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify keys never leak in endpoints/logs, storage isn't exposed, and traversal fails."""
-    secret_key = "sk-or-v1-test-super-secret-key-999999999"
-    monkeypatch.setenv("OPENROUTER_API_KEY", secret_key)
+    secret_key = "AIzaSyTestSuperSecretGeminiKey999999999"
+    monkeypatch.setenv("GEMINI_API_KEY", secret_key)
 
     redacted = redact_secrets(f"Authorization: Bearer {secret_key}")
     assert secret_key not in redacted

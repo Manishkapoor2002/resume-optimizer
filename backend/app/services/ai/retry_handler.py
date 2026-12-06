@@ -1,4 +1,4 @@
-"""Exponential backoff retry policy for transient OpenRouter failures."""
+"""Exponential backoff retry policy for transient Gemini API failures."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -37,7 +37,7 @@ async def retry_async(
             delay = min(base_delay_seconds * (2**attempt), max_delay_seconds)
             attempt += 1
             logger.warning(
-                "Retrying transient OpenRouter failure",
+                "Retrying transient Gemini API failure",
                 attempt=attempt,
                 max_retries=max_retries,
                 delay_seconds=delay,
