@@ -125,11 +125,12 @@ async def register(
             code="EMAIL_ALREADY_REGISTERED",
         )
 
+    assigned_role = "admin" if normalized_email in settings.admin_emails else "user"
     user = User(
         email=normalized_email,
         full_name=payload.full_name.strip(),
         password_hash=hash_password(payload.password),
-        role="user",
+        role=assigned_role,
         is_active=True,
     )
     db.add(user)

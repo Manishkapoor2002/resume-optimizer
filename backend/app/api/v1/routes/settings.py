@@ -3,19 +3,22 @@
 import time
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import enforce_ai_guardrails, enforce_general_rate_limit
-from app.core.auth import get_current_user
+from app.api.v1.routes.health import get_system_capabilities
+from app.core.auth import get_current_user, require_admin
 from app.core.config import settings
 from app.core.crypto import encrypt_secret, format_key_hint
+from app.core.errors import AppError
 from app.core.logging import audit_event
 from app.core.rate_limit import resolve_client_ip
-from app.db.database import get_db
+from app.db.database import check_database_health, get_db
 from app.db.models.base import utc_now
 from app.db.models.user import User
 from app.schemas.settings import (
+    AdminSettingsResponse,
     GeminiTestRequest,
     GeminiTestResponse,
     ModelRegistryResponse,
@@ -34,31 +37,35 @@ def get_ai_router() -> AIRouter:
 
 
 def _build_registry_response(current_user: User) -> ModelRegistryResponse:
-    registry = ModelRegistry(settings)
-    tasks = [
-        TaskModelInfo(
-            task=cfg.task.value,
-            model=cfg.model,
-            is_override=cfg.is_override,
-            temperature=cfg.temperature,
-        )
-        for cfg in registry.list_task_configs()
-    ]
     user_has_key = bool(current_user.gemini_api_key_encrypted)
     server_has_key = settings.gemini_configured
     active_source: Literal["user", "server", "none"] = (
         "user" if user_has_key else ("server" if server_has_key else "none")
     )
+    is_admin = current_user.role == "admin"
+    tasks: list[TaskModelInfo] = []
+    if is_admin:
+        registry = ModelRegistry(settings)
+        tasks = [
+            TaskModelInfo(
+                task=cfg.task.value,
+                model=cfg.model,
+                is_override=cfg.is_override,
+                temperature=cfg.temperature,
+            )
+            for cfg in registry.list_task_configs()
+        ]
     return ModelRegistryResponse(
+        is_admin_view=is_admin,
         api_key_configured=user_has_key or server_has_key,
         user_api_key_configured=user_has_key,
         user_api_key_hint=current_user.gemini_key_hint if user_has_key else None,
         user_api_key_updated_at=current_user.gemini_key_updated_at if user_has_key else None,
-        server_api_key_configured=server_has_key,
+        server_api_key_configured=server_has_key if is_admin else False,
         active_key_source=active_source,
-        default_model=settings.gemini_default_model,
-        timeout_seconds=settings.gemini_timeout_seconds,
-        max_retries=settings.gemini_max_retries,
+        default_model=settings.gemini_default_model if is_admin else None,
+        timeout_seconds=settings.gemini_timeout_seconds if is_admin else None,
+        max_retries=settings.gemini_max_retries if is_admin else None,
         tasks=tasks,
     )
 
@@ -67,8 +74,29 @@ def _build_registry_response(current_user: User) -> ModelRegistryResponse:
 async def get_model_registry(
     current_user: User = Depends(get_current_user),
 ) -> ModelRegistryResponse:
-    """Return non-secret Gemini settings, active key source, and per-task resolved models."""
+    """Return user key settings, plus server model routing only for admins."""
     return _build_registry_response(current_user)
+
+
+@router.get("/admin", response_model=AdminSettingsResponse)
+async def get_admin_settings(
+    current_user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> AdminSettingsResponse:
+    """Return full server AI configuration and native system diagnostics (admin-only)."""
+    base = _build_registry_response(current_user)
+    db_connected = False
+    fk_enabled = False
+    try:
+        db_connected, fk_enabled = await check_database_health(db)
+    except Exception:
+        db_connected = False
+    return AdminSettingsResponse(
+        **base.model_dump(),
+        database_connected=db_connected,
+        foreign_keys_enabled=fk_enabled,
+        capabilities=get_system_capabilities(),
+    )
 
 
 @router.put("/gemini-key", response_model=ModelRegistryResponse)
@@ -125,6 +153,13 @@ async def test_gemini_connection(
     """Verify live Google Gemini API connectivity through the centralized AI router."""
     _ = request
     model_override = payload.model.strip() if payload and payload.model else None
+    if model_override and current_user.role != "admin":
+        raise AppError(
+            code="ADMIN_REQUIRED",
+            message="Only administrators can override the test model.",
+            status_code=status.HTTP_403_FORBIDDEN,
+            retryable=False,
+        )
     start = time.perf_counter()
     result = await ai_router.test_connection(
         db=db,

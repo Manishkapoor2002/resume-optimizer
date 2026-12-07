@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.health import SystemCapabilities
+
 
 class TaskModelInfo(BaseModel):
     """Resolved Gemini model and generation parameters for a single AI task."""
@@ -18,6 +20,7 @@ class TaskModelInfo(BaseModel):
 class ModelRegistryResponse(BaseModel):
     """Response schema for GET /api/v1/settings/models and key management routes."""
 
+    is_admin_view: bool = False
     api_key_configured: bool
     user_api_key_configured: bool = False
     user_api_key_hint: str | None = None
@@ -25,10 +28,18 @@ class ModelRegistryResponse(BaseModel):
     server_api_key_configured: bool = False
     active_key_source: Literal["user", "server", "none"] = "none"
     provider: str = "google-gemini"
-    default_model: str
-    timeout_seconds: int
-    max_retries: int
-    tasks: list[TaskModelInfo]
+    default_model: str | None = None
+    timeout_seconds: int | None = None
+    max_retries: int | None = None
+    tasks: list[TaskModelInfo] = Field(default_factory=list)
+
+
+class AdminSettingsResponse(ModelRegistryResponse):
+    """Full system and AI configuration visible exclusively to administrators."""
+
+    database_connected: bool
+    foreign_keys_enabled: bool
+    capabilities: SystemCapabilities
 
 
 class UserGeminiKeyRequest(BaseModel):
