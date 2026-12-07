@@ -5,6 +5,8 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from fastapi import UploadFile
+
 from app.core.config import settings
 from app.core.errors import AppError
 
@@ -18,6 +20,25 @@ _EXTENSION_MIME_MAP: dict[str, str] = {
 _MAX_DOCX_UNCOMPRESSED_BYTES = 20 * 1024 * 1024  # 20 MB zip-bomb guard
 _MAX_DOCX_ENTRIES = 250
 _MAX_COMPRESSION_RATIO = 100
+_UPLOAD_CHUNK_BYTES = 65_536
+
+
+async def read_upload_bounded(file: UploadFile) -> bytes:
+    """Read an uploaded file in bounded chunks, failing fast above max_file_size_mb."""
+    max_bytes = settings.max_file_size_mb * 1024 * 1024
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := await file.read(_UPLOAD_CHUNK_BYTES):
+        total += len(chunk)
+        if total > max_bytes:
+            raise AppError(
+                code="FILE_TOO_LARGE",
+                message=f"File exceeds the maximum allowed size of {settings.max_file_size_mb} MB.",
+                status_code=413,
+                details={"size_bytes": total, "max_bytes": max_bytes},
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 @dataclass(frozen=True)
