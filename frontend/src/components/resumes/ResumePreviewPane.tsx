@@ -3,6 +3,7 @@ import { FileText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
+import { useAuthenticatedMediaUrl } from "@/lib/useAuthenticatedMediaUrl";
 import type { ResumeDocument } from "@/types/api";
 
 interface ResumePreviewPaneProps {
@@ -13,6 +14,7 @@ interface ResumePreviewPaneProps {
 export function ResumePreviewPane({ projectId, document }: ResumePreviewPaneProps) {
   const isPdf = document.mime_type === "application/pdf";
   const previewUrl = apiClient.getResumePreviewUrl(projectId);
+  const resolvedPdfUrl = useAuthenticatedMediaUrl(previewUrl, isPdf);
   const [textPreview, setTextPreview] = React.useState<string>(document.extracted_text ?? "");
 
   React.useEffect(() => {
@@ -55,11 +57,17 @@ export function ResumePreviewPane({ projectId, document }: ResumePreviewPaneProp
         ) : null}
 
         {isPdf ? (
-          <iframe
-            title="Uploaded Resume PDF Preview"
-            src={previewUrl}
-            className="h-[640px] w-full rounded-2xl border border-border/70 bg-white/50 dark:bg-black/20"
-          />
+          resolvedPdfUrl ? (
+            <iframe
+              title="Uploaded Resume PDF Preview"
+              src={resolvedPdfUrl}
+              className="h-[640px] w-full rounded-2xl border border-border/70 bg-white/50 dark:bg-black/20"
+            />
+          ) : (
+            <div className="glass-subtle flex h-[640px] items-center justify-center rounded-2xl text-xs text-muted-foreground">
+              Loading PDF preview...
+            </div>
+          )
         ) : (
           <pre className="glass-subtle h-[640px] overflow-auto whitespace-pre-wrap rounded-2xl p-4 font-mono text-xs leading-relaxed text-foreground">
             {textPreview}

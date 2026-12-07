@@ -2,11 +2,13 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pymupdf
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.core.errors import AppError
+from app.core.security import safe_resolve_within
 from app.schemas.document import ParsedResume
 from app.schemas.export import PageSize, TemplateId, TemplateInfo
 from app.services.resume_formatting import format_contact_values, normalize_resume_for_export
@@ -265,3 +267,43 @@ def generate_resume_pdf(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_bytes(pdf_bytes)
     return pdf_bytes
+
+
+def coerce_template_id(template_id: str) -> TemplateId:
+    """Validate template_id string or fall back to classic_professional."""
+    if template_id in {"classic_professional", "modern_technical", "executive_professional"}:
+        return template_id  # type: ignore[return-value]
+    return "classic_professional"
+
+
+def coerce_page_size(page_size: str) -> PageSize:
+    """Validate page_size string or fall back to letter."""
+    if page_size in {"letter", "a4"}:
+        return page_size  # type: ignore[return-value]
+    return "letter"
+
+
+def ensure_export_pdf_file(
+    *,
+    exports_dir: Path,
+    pdf_path: str,
+    structured_json: dict[str, Any] | None,
+    template_id: str,
+    page_size: str,
+    ats_mode: bool,
+) -> Path | None:
+    """Return existing export PDF path or regenerate it deterministically on ephemeral disks."""
+    safe_path = safe_resolve_within(exports_dir, Path(pdf_path).name)
+    if safe_path.exists():
+        return safe_path
+    if structured_json is None:
+        return None
+    parsed = ParsedResume.model_validate(structured_json)
+    generate_resume_pdf(
+        parsed,
+        safe_path,
+        template_id=coerce_template_id(template_id),
+        page_size=coerce_page_size(page_size),
+        ats_mode=ats_mode,
+    )
+    return safe_path

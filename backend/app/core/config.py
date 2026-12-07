@@ -42,9 +42,12 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
     )
+    cors_origin_regex: str | None = None
     trusted_proxies: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["127.0.0.1"]
     )
+    serve_frontend: bool = False
+    frontend_dist_dir: Path = Path("../frontend/dist")
 
     # Authentication & Session Security
     auth_secret_key: str = ""
@@ -107,7 +110,7 @@ class Settings(BaseSettings):
     # Fonts
     fonts_dir: Path = Path("./app/assets/fonts")
 
-    @field_validator("storage_path", "fonts_dir", mode="before")
+    @field_validator("storage_path", "fonts_dir", "frontend_dist_dir", mode="before")
     @classmethod
     def resolve_path(cls, v: str | Path) -> Path:
         """Resolve relative paths to absolute paths."""

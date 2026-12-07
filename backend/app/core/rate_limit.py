@@ -1,5 +1,6 @@
 """In-memory sliding-window rate limiting and per-user daily AI quota enforcement."""
 
+import ipaddress
 import time
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
@@ -46,11 +47,32 @@ class SlidingWindowRateLimiter:
 rate_limiter = SlidingWindowRateLimiter()
 
 
+def _is_trusted_proxy(peer_ip: str) -> bool:
+    """Return True if peer_ip matches an explicit trusted proxy IP, CIDR, or '*'."""
+    if "*" in settings.trusted_proxies:
+        return True
+    if peer_ip in settings.trusted_proxies:
+        return True
+    try:
+        peer_addr = ipaddress.ip_address(peer_ip)
+    except ValueError:
+        return False
+    for entry in settings.trusted_proxies:
+        if "/" not in entry:
+            continue
+        try:
+            if peer_addr in ipaddress.ip_network(entry, strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def resolve_client_ip(request: Request) -> str:
-    """Resolve client IP, trusting X-Forwarded-For only from explicit trusted proxies."""
+    """Resolve client IP, trusting X-Forwarded-For only from configured trusted proxies."""
     peer_ip = request.client.host if request.client else "unknown"
     forwarded_for = request.headers.get("x-forwarded-for")
-    if forwarded_for and peer_ip in settings.trusted_proxies:
+    if forwarded_for and _is_trusted_proxy(peer_ip):
         first_hop = forwarded_for.split(",", 1)[0].strip()
         if first_hop:
             return first_hop

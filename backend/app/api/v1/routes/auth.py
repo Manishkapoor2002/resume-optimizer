@@ -55,8 +55,20 @@ def _set_auth_cookies(response: Response, access_token: str, csrf_token: str) ->
 
 
 def _clear_auth_cookies(response: Response) -> None:
-    response.delete_cookie(key=settings.session_cookie_name, path="/")
-    response.delete_cookie(key=settings.csrf_cookie_name, path="/")
+    response.delete_cookie(
+        key=settings.session_cookie_name,
+        path="/",
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=settings.session_cookie_samesite,
+    )
+    response.delete_cookie(
+        key=settings.csrf_cookie_name,
+        path="/",
+        httponly=False,
+        secure=settings.cookie_secure,
+        samesite=settings.session_cookie_samesite,
+    )
 
 
 async def _issue_session(

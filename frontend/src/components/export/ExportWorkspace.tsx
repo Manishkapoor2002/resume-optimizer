@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
+import { useAuthenticatedMediaUrl } from "@/lib/useAuthenticatedMediaUrl";
 import { cn } from "@/lib/utils";
 import type {
   GeneratedDocument,
@@ -90,6 +91,22 @@ export function ExportWorkspace({
   const activeVersion = versions.find((v) => v.id === selectedVersionId) ?? null;
   const activeExport =
     exportsList.find((e) => e.id === selectedExportId) ?? exportsList[0] ?? null;
+  const activeExportPdfPreviewUrl = useAuthenticatedMediaUrl(
+    activeExport ? apiClient.getExportPdfUrl(projectId, activeExport.id) : null,
+    Boolean(activeExport)
+  );
+
+  const handleDownloadClick = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    url: string,
+    fallbackFilename: string
+  ) => {
+    if (!apiClient.isCrossOrigin()) {
+      return;
+    }
+    event.preventDefault();
+    void apiClient.downloadFile(url, fallbackFilename);
+  };
 
   const isApproved = activeVersion?.approval_status === "approved";
 
@@ -141,6 +158,13 @@ export function ExportWorkspace({
                 <a
                   href={apiClient.getVersionDocxUrl(projectId, activeVersion.id, templateId, pageSize)}
                   download={`resume_v${activeVersion.version_number}.docx`}
+                  onClick={(e) =>
+                    handleDownloadClick(
+                      e,
+                      apiClient.getVersionDocxUrl(projectId, activeVersion.id, templateId, pageSize),
+                      `resume_v${activeVersion.version_number}.docx`
+                    )
+                  }
                   className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -149,6 +173,13 @@ export function ExportWorkspace({
                 <a
                   href={apiClient.getVersionMarkdownUrl(projectId, activeVersion.id)}
                   download={`resume_v${activeVersion.version_number}.md`}
+                  onClick={(e) =>
+                    handleDownloadClick(
+                      e,
+                      apiClient.getVersionMarkdownUrl(projectId, activeVersion.id),
+                      `resume_v${activeVersion.version_number}.md`
+                    )
+                  }
                   className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -369,6 +400,13 @@ export function ExportWorkspace({
                   <a
                     href={apiClient.getExportPdfUrl(projectId, activeExport.id, true)}
                     download
+                    onClick={(e) =>
+                      handleDownloadClick(
+                        e,
+                        apiClient.getExportPdfUrl(projectId, activeExport.id, true),
+                        `resume_${activeExport.template_id}_${activeExport.page_size}.pdf`
+                      )
+                    }
                     className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-medium text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition-[transform,filter] duration-150 ease-apple-spring hover:brightness-105 active:scale-[0.97]"
                   >
                     <Download className="h-3.5 w-3.5" />
@@ -377,6 +415,13 @@ export function ExportWorkspace({
                   <a
                     href={apiClient.getExportDocxUrl(projectId, activeExport.id)}
                     download
+                    onClick={(e) =>
+                      handleDownloadClick(
+                        e,
+                        apiClient.getExportDocxUrl(projectId, activeExport.id),
+                        `resume_${activeExport.template_id}_${activeExport.page_size}.docx`
+                      )
+                    }
                     className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
                   >
                     <Download className="h-3.5 w-3.5" />
@@ -385,6 +430,13 @@ export function ExportWorkspace({
                   <a
                     href={apiClient.getExportMarkdownUrl(projectId, activeExport.id)}
                     download
+                    onClick={(e) =>
+                      handleDownloadClick(
+                        e,
+                        apiClient.getExportMarkdownUrl(projectId, activeExport.id),
+                        `resume_${activeExport.template_id}.md`
+                      )
+                    }
                     className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
                   >
                     <Download className="h-3.5 w-3.5" />
@@ -451,11 +503,17 @@ export function ExportWorkspace({
                   </div>
                 ) : null}
 
-                <iframe
-                  title="Generated PDF Preview"
-                  src={apiClient.getExportPdfUrl(projectId, activeExport.id)}
-                  className="h-[420px] w-full rounded-2xl border border-border/70 bg-white/50 dark:bg-black/20"
-                />
+                {activeExportPdfPreviewUrl ? (
+                  <iframe
+                    title="Generated PDF Preview"
+                    src={activeExportPdfPreviewUrl}
+                    className="h-[420px] w-full rounded-2xl border border-border/70 bg-white/50 dark:bg-black/20"
+                  />
+                ) : (
+                  <div className="glass-subtle flex h-[420px] items-center justify-center rounded-2xl text-xs text-muted-foreground">
+                    Loading PDF preview...
+                  </div>
+                )}
 
                 <div className="flex justify-end">
                   <Button

@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, ForeignKey, Integer, LargeBinary, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.models.base import Base, UUIDTimestampMixin
@@ -24,6 +24,7 @@ class ResumeDocument(UUIDTimestampMixin, Base):
     stored_path: Mapped[str] = mapped_column(String(500), nullable=False)
     mime_type: Mapped[str] = mapped_column(String(100), nullable=False)
     file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    file_content: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     extraction_method: Mapped[str | None] = mapped_column(String(50), nullable=True)
     extracted_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     parsed_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)

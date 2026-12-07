@@ -35,11 +35,20 @@ import type {
   UnmentionedSkillConfirmation,
 } from "@/types/api";
 
-const API_BASE = "/api/v1";
+const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/, "");
+const API_BASE = RAW_API_BASE
+  ? RAW_API_BASE.endsWith("/api/v1")
+    ? RAW_API_BASE
+    : `${RAW_API_BASE}/api/v1`
+  : "/api/v1";
+const API_ORIGIN = RAW_API_BASE ? RAW_API_BASE.replace(/\/api\/v1$/, "") : "";
+const IS_CROSS_ORIGIN = /^https?:\/\//i.test(API_BASE);
 const CSRF_COOKIE_NAME = "ro_csrf_token";
+const ACCESS_TOKEN_STORAGE_KEY = "ro_access_token";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 let csrfTokenMemory: string | null = null;
+let accessTokenMemory: string | null = null;
 let onUnauthorizedHandler: (() => void) | null = null;
 
 function readCookie(name: string): string | null {
@@ -65,6 +74,61 @@ export function getCsrfToken(): string | null {
   return csrfTokenMemory ?? readCookie(CSRF_COOKIE_NAME);
 }
 
+export function setAccessToken(token: string | null): void {
+  accessTokenMemory = token;
+  if (typeof window === "undefined" || !IS_CROSS_ORIGIN) {
+    return;
+  }
+  try {
+    if (token) {
+      window.sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, token);
+    } else {
+      window.sessionStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage access errors in restricted environments.
+  }
+}
+
+export function getAccessToken(): string | null {
+  if (accessTokenMemory) {
+    return accessTokenMemory;
+  }
+  if (typeof window === "undefined" || !IS_CROSS_ORIGIN) {
+    return null;
+  }
+  try {
+    return window.sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function buildAuthHeaders(method: string): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const bearer = getAccessToken();
+  if (bearer) {
+    headers.Authorization = `Bearer ${bearer}`;
+  }
+  if (MUTATING_METHODS.has(method.toUpperCase())) {
+    const csrf = getCsrfToken();
+    if (csrf) {
+      headers["X-CSRF-Token"] = csrf;
+    }
+  }
+  return headers;
+}
+
+function resolveApiUrl(pathOrUrl: string): string {
+  if (/^https?:\/\//i.test(pathOrUrl)) {
+    return pathOrUrl;
+  }
+  if (API_ORIGIN && pathOrUrl.startsWith("/")) {
+    return `${API_ORIGIN}${pathOrUrl}`;
+  }
+  return pathOrUrl;
+}
+
 export function registerUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorizedHandler = handler;
 }
@@ -87,14 +151,14 @@ export class ApiClientError extends Error {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? "GET").toUpperCase();
-  const csrf = MUTATING_METHODS.has(method) ? getCsrfToken() : null;
+  const authHeaders = buildAuthHeaders(method);
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
       credentials: "include",
       headers: {
         "Content-Type": "application/json",
-        ...(csrf ? { "X-CSRF-Token": csrf } : {}),
+        ...authHeaders,
         ...(init?.headers ?? {}),
       },
       ...init,
@@ -103,7 +167,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiClientError(
       {
         code: "NETWORK_ERROR",
-        message: "Unable to reach the backend server. Ensure FastAPI is running on port 8000.",
+        message: "Unable to reach the backend server. Verify the API service is running and reachable.",
         retryable: true,
         details: {},
       },
@@ -125,6 +189,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       !path.startsWith("/auth/login") &&
       !path.startsWith("/auth/register")
     ) {
+      setCsrfToken(null);
+      setAccessToken(null);
       onUnauthorizedHandler?.();
     }
     if (
@@ -150,6 +216,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const apiClient = {
+  isCrossOrigin(): boolean {
+    return IS_CROSS_ORIGIN;
+  },
+
   async register(payload: {
     email: string;
     full_name?: string;
@@ -160,6 +230,7 @@ export const apiClient = {
       body: JSON.stringify(payload),
     });
     setCsrfToken(res.csrf_token);
+    setAccessToken(IS_CROSS_ORIGIN ? res.access_token : null);
     return res;
   },
 
@@ -169,6 +240,7 @@ export const apiClient = {
       body: JSON.stringify(payload),
     });
     setCsrfToken(res.csrf_token);
+    setAccessToken(IS_CROSS_ORIGIN ? res.access_token : null);
     return res;
   },
 
@@ -179,6 +251,7 @@ export const apiClient = {
       });
     } finally {
       setCsrfToken(null);
+      setAccessToken(null);
     }
   },
 
@@ -246,9 +319,8 @@ export const apiClient = {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", `${API_BASE}/projects/${projectId}/resume/upload`);
       xhr.withCredentials = true;
-      const csrf = getCsrfToken();
-      if (csrf) {
-        xhr.setRequestHeader("X-CSRF-Token", csrf);
+      for (const [header, value] of Object.entries(buildAuthHeaders("POST"))) {
+        xhr.setRequestHeader(header, value);
       }
 
       xhr.upload.onprogress = (event) => {
@@ -425,15 +497,19 @@ export const apiClient = {
     if (title) formData.append("title", title);
     if (company) formData.append("company", company);
 
-    const csrf = getCsrfToken();
     const response = await fetch(`${API_BASE}/projects/${projectId}/jobs/upload`, {
       method: "POST",
       credentials: "include",
-      headers: csrf ? { "X-CSRF-Token": csrf } : undefined,
+      headers: buildAuthHeaders("POST"),
       body: formData,
     });
     const data: unknown = await response.json().catch(() => null);
     if (!response.ok) {
+      if (response.status === 401) {
+        setCsrfToken(null);
+        setAccessToken(null);
+        onUnauthorizedHandler?.();
+      }
       if (
         data &&
         typeof data === "object" &&
@@ -569,10 +645,72 @@ export const apiClient = {
     });
   },
 
-  createSignedExportUrls(projectId: string, exportId: string): Promise<SignedUrlResponse> {
-    return request<SignedUrlResponse>(`/projects/${projectId}/exports/${exportId}/signed-url`, {
-      method: "POST",
+  async createSignedExportUrls(projectId: string, exportId: string): Promise<SignedUrlResponse> {
+    const urls = await request<SignedUrlResponse>(
+      `/projects/${projectId}/exports/${exportId}/signed-url`,
+      {
+        method: "POST",
+      }
+    );
+    return {
+      ...urls,
+      pdf_preview_url: resolveApiUrl(urls.pdf_preview_url),
+      pdf_download_url: resolveApiUrl(urls.pdf_download_url),
+      markdown_download_url: resolveApiUrl(urls.markdown_download_url),
+      docx_download_url: urls.docx_download_url
+        ? resolveApiUrl(urls.docx_download_url)
+        : urls.docx_download_url,
+    };
+  },
+
+  async fetchBlobUrl(url: string): Promise<string> {
+    const response = await fetch(resolveApiUrl(url), {
+      credentials: "include",
+      headers: buildAuthHeaders("GET"),
     });
+    if (!response.ok) {
+      throw new ApiClientError(
+        {
+          code: `HTTP_${response.status}`,
+          message: `Failed to load file (${response.status}).`,
+          retryable: response.status >= 500,
+          details: {},
+        },
+        response.status
+      );
+    }
+    const blob = await response.blob();
+    return URL.createObjectURL(blob);
+  },
+
+  async downloadFile(url: string, fallbackFilename: string): Promise<void> {
+    const response = await fetch(resolveApiUrl(url), {
+      credentials: "include",
+      headers: buildAuthHeaders("GET"),
+    });
+    if (!response.ok) {
+      throw new ApiClientError(
+        {
+          code: `HTTP_${response.status}`,
+          message: `Download failed (${response.status}).`,
+          retryable: response.status >= 500,
+          details: {},
+        },
+        response.status
+      );
+    }
+    const disposition = response.headers.get("content-disposition") ?? "";
+    const match = disposition.match(/filename="?([^";\n]+)"?/i);
+    const filename = match?.[1]?.trim() || fallbackFilename;
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
   },
 
   getExportPdfUrl(projectId: string, exportId: string, download = false): string {

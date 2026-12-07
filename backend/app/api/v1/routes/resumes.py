@@ -148,6 +148,7 @@ async def upload_resume(
             stored_path=str(stored_path),
             mime_type=validated.mime_type,
             file_size_bytes=validated.size_bytes,
+            file_content=content,
             extraction_method=extraction.extraction_method,
             extracted_text=extraction.text,
             parsed_json=initial_parsed,
@@ -265,7 +266,14 @@ async def preview_resume_document(
     doc = await _get_latest_document_or_404(project.id, db)
 
     if doc.mime_type == "application/pdf":
-        safe_path = safe_resolve_within(storage.get_original_dir(project.id), doc.stored_path)
+        original_dir = storage.get_original_dir(project.id)
+        try:
+            safe_path = safe_resolve_within(original_dir, doc.stored_path)
+        except AppError:
+            safe_path = safe_resolve_within(original_dir, Path(doc.stored_path).name)
+        if not safe_path.exists() and doc.file_content is not None:
+            safe_path.parent.mkdir(parents=True, exist_ok=True)
+            safe_path.write_bytes(doc.file_content)
         if not safe_path.exists():
             raise NotFoundError("Stored PDF file could not be found.", code="FILE_NOT_FOUND")
         safe_name = sanitize_filename(doc.original_filename)
