@@ -241,7 +241,7 @@ async def test_rewrite_sync_section_regen_restore_and_approval_gate(
     assert v1["approval_status"] == "draft"
     # Local email restored
     assert v1["structured_json"]["contact"]["email"] == "jane@example.com"
-    assert "Email: jane@example.com" in v1["markdown_content"]
+    assert "[jane@example.com](mailto:jane@example.com)" in v1["markdown_content"]
 
     # 2. Approve v1
     app_resp = await api_client.post(f"/api/v1/projects/{project_id}/versions/{v1['id']}/approve")

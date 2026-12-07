@@ -56,9 +56,14 @@
     }
 
     .contact-line {
-      margin-top: 2pt;
+      margin-top: 2.5pt;
       font-size: {{ layout.meta_size_pt }}pt;
       color: #1F2937;
+      line-height: 1.4;
+    }
+
+    .contact-item {
+      white-space: nowrap;
     }
 
     .contact-sep {
@@ -151,11 +156,13 @@
     <p class="contact-line">
       {% for item in contact_entries -%}
         {%- if not loop.first %}<span class="contact-sep">|</span>{% endif -%}
+        <span class="contact-item">
         {%- if item.href -%}
           <a href="{{ item.href }}" class="resume-link">{{ item.label }}</a>
         {%- else -%}
           <span>{{ item.label }}</span>
         {%- endif -%}
+        </span>
       {%- endfor %}
     </p>
     {% endif %}
