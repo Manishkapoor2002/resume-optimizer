@@ -45,6 +45,20 @@ export function AuthPage() {
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
+    if (mode === "register" && !fullName.trim()) {
+      setError(
+        new ApiClientError(
+          {
+            code: "VALIDATION_ERROR",
+            message: "Full name is required.",
+            retryable: false,
+            details: {},
+          },
+          422
+        )
+      );
+      return;
+    }
     if (!email.trim() || !password) {
       setError(
         new ApiClientError(
@@ -167,18 +181,21 @@ export function AuthPage() {
             {mode === "register" ? (
               <div className="flex flex-col gap-2 motion-safe:animate-fade-up">
                 <label htmlFor="auth-full-name" className="text-sm font-medium text-foreground">
-                  Full Name (optional)
+                  Full Name
                 </label>
                 <Input
                   id="auth-full-name"
                   type="text"
                   autoComplete="name"
+                  required
+                  minLength={1}
+                  maxLength={120}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Devon Patel"
                 />
                 <span className="text-xs text-muted-foreground">
-                  Used for display inside your workspace navigation.
+                  Required for display inside your workspace profile.
                 </span>
               </div>
             ) : null}

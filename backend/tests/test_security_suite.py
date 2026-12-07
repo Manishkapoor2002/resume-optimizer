@@ -74,6 +74,13 @@ async def test_cookie_auth_enforces_csrf_and_revokes_on_logout(
     anon_client: AsyncClient,
 ) -> None:
     """Cookie-authenticated mutations require X-CSRF-Token; logout revokes the session."""
+    for bad_name_payload in (
+        {"email": "noname@example.com", "password": "StrongPassword123!"},
+        {"email": "blankname@example.com", "full_name": "   ", "password": "StrongPassword123!"},
+    ):
+        missing_name = await anon_client.post("/api/v1/auth/register", json=bad_name_payload)
+        assert missing_name.status_code == 422
+
     reg = await anon_client.post(
         "/api/v1/auth/register",
         json={
