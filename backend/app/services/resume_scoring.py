@@ -112,7 +112,13 @@ def _score_formatting_deterministic(
     score = 0
     notes: list[str] = []
 
-    is_pdf = extraction_method in {"pymupdf", "ocr", "pymupdf+ocr"}
+    is_pdf = extraction_method in {
+        "pymupdf",
+        "pdfplumber",
+        "pymupdf+pdfplumber",
+        "ocr",
+        "pymupdf+ocr",
+    }
     if is_pdf:
         if page_count == 1:
             score += 2

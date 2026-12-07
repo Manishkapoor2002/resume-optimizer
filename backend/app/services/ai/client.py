@@ -50,17 +50,21 @@ class GeminiClient:
         self,
         app_settings: Settings | None = None,
         sdk_client: genai.Client | None = None,
+        api_key_override: str | None = None,
     ) -> None:
         self._settings = app_settings or settings
         self._sdk_client = sdk_client
+        cleaned_override = (api_key_override or "").strip()
+        self._api_key_override = cleaned_override or None
 
     def _get_client(self) -> genai.Client:
-        if not self._settings.gemini_configured and self._sdk_client is None:
+        resolved_key = self._api_key_override or (self._settings.gemini_api_key or "").strip()
+        if not resolved_key and self._sdk_client is None:
             raise GeminiNotConfiguredError()
         if self._sdk_client is None:
             timeout_ms = max(int(self._settings.gemini_timeout_seconds * 1000), 1000)
             self._sdk_client = genai.Client(
-                api_key=self._settings.gemini_api_key,
+                api_key=resolved_key,
                 http_options=genai_types.HttpOptions(
                     api_version="v1beta",
                     timeout=timeout_ms,

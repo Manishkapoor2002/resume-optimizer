@@ -103,4 +103,64 @@ describe("Settings", () => {
     await user.click(await screen.findByRole("button", { name: /test gemini connection/i }));
     expect(await screen.findByText(/GEMINI_NOT_CONFIGURED/)).toBeInTheDocument();
   });
+
+  it("saves and removes a user's personal Gemini API key without exposing it", async () => {
+    const user = userEvent.setup();
+    const onRefreshHealth = vi.fn().mockResolvedValue(undefined);
+
+    vi.spyOn(apiClient, "getModelRegistry").mockResolvedValue({
+      api_key_configured: false,
+      user_api_key_configured: false,
+      user_api_key_hint: null,
+      server_api_key_configured: false,
+      active_key_source: "none",
+      provider: "google-gemini",
+      default_model: "gemini-3.5-flash-lite",
+      timeout_seconds: 60,
+      max_retries: 3,
+      tasks: [],
+    });
+    const saveSpy = vi.spyOn(apiClient, "saveGeminiKey").mockResolvedValue({
+      api_key_configured: true,
+      user_api_key_configured: true,
+      user_api_key_hint: "...WXYZ",
+      server_api_key_configured: false,
+      active_key_source: "user",
+      provider: "google-gemini",
+      default_model: "gemini-3.5-flash-lite",
+      timeout_seconds: 60,
+      max_retries: 3,
+      tasks: [],
+    });
+    const deleteSpy = vi.spyOn(apiClient, "deleteGeminiKey").mockResolvedValue({
+      api_key_configured: false,
+      user_api_key_configured: false,
+      user_api_key_hint: null,
+      server_api_key_configured: false,
+      active_key_source: "none",
+      provider: "google-gemini",
+      default_model: "gemini-3.5-flash-lite",
+      timeout_seconds: 60,
+      max_retries: 3,
+      tasks: [],
+    });
+
+    render(
+      <MemoryRouter>
+        <Settings health={sampleHealth} onRefreshHealth={onRefreshHealth} />
+      </MemoryRouter>
+    );
+
+    const keyInput = await screen.findByLabelText(/Personal Gemini API Key/i);
+    await user.type(keyInput, "AIzaSyPrivateKeyValueWXYZ");
+    await user.click(screen.getByRole("button", { name: /Save Personal Key/i }));
+
+    expect(saveSpy).toHaveBeenCalledWith("AIzaSyPrivateKeyValueWXYZ");
+    expect(await screen.findByText(/encrypted and activated for your account/i)).toBeInTheDocument();
+    expect((keyInput as HTMLInputElement).value).toBe("");
+
+    await user.click(screen.getByRole("button", { name: /Remove Key/i }));
+    expect(deleteSpy).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/Personal Gemini API key removed/i)).toBeInTheDocument();
+  });
 });

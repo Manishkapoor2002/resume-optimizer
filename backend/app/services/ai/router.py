@@ -8,10 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, settings
+from app.core.crypto import decrypt_secret
 from app.core.errors import AppError, GeminiMalformedResponseError
 from app.core.logging import get_logger
 from app.db.models.project import ResumeProject
 from app.db.models.usage import AIUsageLog
+from app.db.models.user import User
 from app.services.ai.client import AICompletionResult, GeminiClient
 from app.services.ai.model_config import AITask, ModelRegistry
 from app.services.ai.prompts import UNTRUSTED_DATA_DEFENSE_RULE, wrap_untrusted_data
@@ -50,8 +52,41 @@ class AIRouter:
         registry: ModelRegistry | None = None,
     ) -> None:
         self._settings = app_settings or settings
+        self._custom_client_injected = client is not None
         self._client = client or GeminiClient(app_settings=self._settings)
         self._registry = registry or ModelRegistry(app_settings=self._settings)
+
+    async def _resolve_client_for_call(
+        self,
+        *,
+        db: AsyncSession | None,
+        user_id: str | None,
+        project_id: str | None,
+    ) -> GeminiClient:
+        """Resolve per-user encrypted Gemini key if configured, else fall back cleanly."""
+        if self._custom_client_injected or db is None:
+            return self._client
+
+        resolved_user_id = user_id
+        if resolved_user_id is None and project_id is not None:
+            resolved_user_id = (
+                await db.execute(
+                    select(ResumeProject.owner_id).where(ResumeProject.id == project_id)
+                )
+            ).scalar_one_or_none()
+        if resolved_user_id is None:
+            return self._client
+
+        encrypted_key = (
+            await db.execute(
+                select(User.gemini_api_key_encrypted).where(User.id == resolved_user_id)
+            )
+        ).scalar_one_or_none()
+        if not encrypted_key:
+            return self._client
+
+        user_api_key = decrypt_secret(encrypted_key)
+        return GeminiClient(app_settings=self._settings, api_key_override=user_api_key)
 
     async def generate_structured(
         self,
@@ -78,11 +113,16 @@ class AIRouter:
         result: AICompletionResult | None = None
 
         try:
+            active_client = await self._resolve_client_for_call(
+                db=db,
+                user_id=user_id,
+                project_id=project_id,
+            )
             bounded_system_prompt = f"{system_prompt}\n\n{UNTRUSTED_DATA_DEFENSE_RULE}"
 
             async def run_model_once(model_name: str, prompt: str) -> AICompletionResult:
                 return await retry_async(
-                    lambda: self._client.complete(
+                    lambda: active_client.complete(
                         model=model_name,
                         system_prompt=bounded_system_prompt,
                         user_prompt=prompt,
@@ -194,7 +234,12 @@ class AIRouter:
         target_model = model_override or self._settings.gemini_default_model
         start = time.perf_counter()
         try:
-            result = await self._client.complete(
+            active_client = await self._resolve_client_for_call(
+                db=db,
+                user_id=user_id,
+                project_id=None,
+            )
+            result = await active_client.complete(
                 model=target_model,
                 system_prompt='Respond strictly with valid JSON: {"status": "ok"}',
                 user_prompt="Ping",

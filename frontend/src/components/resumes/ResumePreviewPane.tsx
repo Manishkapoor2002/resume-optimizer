@@ -1,6 +1,8 @@
 import * as React from "react";
-import { FileText } from "lucide-react";
+import { FileText, Maximize2 } from "lucide-react";
+import { PdfViewerModal } from "@/components/common/PdfViewerModal";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
 import { useAuthenticatedMediaUrl } from "@/lib/useAuthenticatedMediaUrl";
@@ -16,6 +18,7 @@ export function ResumePreviewPane({ projectId, document }: ResumePreviewPaneProp
   const previewUrl = apiClient.getResumePreviewUrl(projectId);
   const resolvedPdfUrl = useAuthenticatedMediaUrl(previewUrl, isPdf);
   const [textPreview, setTextPreview] = React.useState<string>(document.extracted_text ?? "");
+  const [fullscreenOpen, setFullscreenOpen] = React.useState(false);
 
   React.useEffect(() => {
     setTextPreview(document.extracted_text ?? "");
@@ -37,11 +40,24 @@ export function ResumePreviewPane({ projectId, document }: ResumePreviewPaneProp
             <FileText className="h-4 w-4 text-primary" />
             <span className="truncate">{document.original_filename}</span>
           </CardTitle>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant="secondary">{document.extraction_method ?? "extracted"}</Badge>
             {meta ? <Badge variant="outline">{meta.page_count} page(s)</Badge> : null}
             {meta && meta.ocr_pages.length > 0 ? (
               <Badge variant="warning">OCR pages: {meta.ocr_pages.join(", ")}</Badge>
+            ) : null}
+            {isPdf ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!resolvedPdfUrl}
+                onClick={() => setFullscreenOpen(true)}
+                className="h-7 rounded-full px-2.5 text-[11px]"
+              >
+                <Maximize2 className="h-3 w-3" />
+                View Full Screen
+              </Button>
             ) : null}
           </div>
         </div>
@@ -58,11 +74,20 @@ export function ResumePreviewPane({ projectId, document }: ResumePreviewPaneProp
 
         {isPdf ? (
           resolvedPdfUrl ? (
-            <iframe
-              title="Uploaded Resume PDF Preview"
-              src={resolvedPdfUrl}
-              className="h-[640px] w-full rounded-2xl border border-border/70 bg-white/50 dark:bg-black/20"
-            />
+            <>
+              <iframe
+                title="Uploaded Resume PDF Preview"
+                src={resolvedPdfUrl}
+                className="h-[640px] w-full rounded-2xl border border-border/70 bg-white/50 dark:bg-black/20"
+              />
+              <PdfViewerModal
+                open={fullscreenOpen}
+                onClose={() => setFullscreenOpen(false)}
+                title={document.original_filename}
+                subtitle={`${(document.file_size_bytes / 1024).toFixed(1)} KB • ${meta?.page_count ?? 1} page(s)`}
+                pdfUrl={resolvedPdfUrl}
+              />
+            </>
           ) : (
             <div className="glass-subtle flex h-[640px] items-center justify-center rounded-2xl text-xs text-muted-foreground">
               Loading PDF preview...
