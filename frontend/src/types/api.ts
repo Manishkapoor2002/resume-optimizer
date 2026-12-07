@@ -608,7 +608,23 @@ export interface ResumeVersionListResponse {
 export type TemplateId =
   | "classic_professional"
   | "modern_technical"
-  | "executive_professional";
+  | "executive_professional"
+  | "software_engineer"
+  | "tech_lead"
+  | "product_manager"
+  | "data_analyst"
+  | "fresher_entry"
+  | "experienced_pro";
+
+export type SectionKey =
+  | "summary"
+  | "experience"
+  | "projects"
+  | "education"
+  | "skills"
+  | "certifications"
+  | "achievements"
+  | "publications";
 
 export type PageSize = "letter" | "a4";
 
@@ -628,6 +644,7 @@ export interface TemplateListResponse {
 
 export interface ExportPreviewResponse {
   html_content: string;
+  plain_text_preview?: string;
   template_id: TemplateId;
   page_size: PageSize;
   ats_mode: boolean;

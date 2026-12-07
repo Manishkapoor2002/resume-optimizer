@@ -150,6 +150,12 @@ async def test_templates_preview_escapes_html_and_approval_gate_blocks_draft(
         "classic_professional",
         "modern_technical",
         "executive_professional",
+        "software_engineer",
+        "tech_lead",
+        "product_manager",
+        "data_analyst",
+        "fresher_entry",
+        "experienced_pro",
     }
 
     project, version, _ = await _seed_project_and_version(
@@ -178,6 +184,28 @@ async def test_templates_preview_escapes_html_and_approval_gate_blocks_draft(
     assert "<h2>Work Experience</h2>" in html
     assert "Jan 2022 \u2013 Present" in html
     assert "font-size: 10.5pt;" in html
+    plain_text = preview_resp.json()["plain_text_preview"]
+    assert "WORK EXPERIENCE" in plain_text
+    assert "SKILLS" in plain_text
+
+    # Custom section order reorders both HTML and plain-text ATS preview
+    reordered_resp = await api_client.post(
+        f"/api/v1/projects/{project.id}/exports/preview",
+        json={
+            "version_id": version.id,
+            "template_id": "fresher_entry",
+            "page_size": "letter",
+            "ats_mode": True,
+            "section_order": ["skills", "education", "experience"],
+        },
+    )
+    assert reordered_resp.status_code == 200
+    reordered_html = reordered_resp.json()["html_content"]
+    assert reordered_html.index("<h2>Skills</h2>") < reordered_html.index(
+        "<h2>Work Experience</h2>"
+    )
+    reordered_txt = reordered_resp.json()["plain_text_preview"]
+    assert reordered_txt.index("SKILLS") < reordered_txt.index("WORK EXPERIENCE")
 
     draft_gen = await api_client.post(
         f"/api/v1/projects/{project.id}/exports/generate",

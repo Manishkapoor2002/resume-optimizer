@@ -40,6 +40,7 @@ import type {
   ResumeFeedback,
   ResumeScore,
   ResumeVersion,
+  SectionKey,
   TemplateId,
   TemplateInfo,
   UnmentionedSkillConfirmation,
@@ -74,6 +75,7 @@ export function ProjectDetail() {
   const [exportsList, setExportsList] = React.useState<GeneratedDocument[]>([]);
   const [evaluations, setEvaluations] = React.useState<FinalEvaluationItem[]>([]);
   const [previewHtml, setPreviewHtml] = React.useState<string | null>(null);
+  const [previewPlainText, setPreviewPlainText] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<ApiClientError | null>(null);
   const [actionError, setActionError] = React.useState<ApiClientError | null>(null);
@@ -602,11 +604,13 @@ export function ProjectDetail() {
     templateId,
     pageSize,
     atsMode,
+    sectionOrder,
   }: {
     versionId: string;
     templateId: TemplateId;
     pageSize: PageSize;
     atsMode: boolean;
+    sectionOrder?: SectionKey[];
   }) => {
     if (!project) return;
     setActionError(null);
@@ -616,8 +620,10 @@ export function ProjectDetail() {
         template_id: templateId,
         page_size: pageSize,
         ats_mode: atsMode,
+        section_order: sectionOrder,
       });
       setPreviewHtml(resp.html_content);
+      setPreviewPlainText(resp.plain_text_preview ?? null);
     } catch (err) {
       setActionError(toApiError(err, "EXPORT_PREVIEW_FAILED", "Failed to render HTML preview."));
     }
@@ -628,11 +634,13 @@ export function ProjectDetail() {
     templateId,
     pageSize,
     atsMode,
+    sectionOrder,
   }: {
     versionId: string;
     templateId: TemplateId;
     pageSize: PageSize;
     atsMode: boolean;
+    sectionOrder?: SectionKey[];
   }) => {
     if (!project) return;
     setExportBusy(true);
@@ -644,6 +652,7 @@ export function ProjectDetail() {
         template_id: templateId,
         page_size: pageSize,
         ats_mode: atsMode,
+        section_order: sectionOrder,
       });
       setExportsList((prev) => [created, ...prev]);
       setProject(await apiClient.getProject(project.id));
@@ -988,6 +997,7 @@ export function ProjectDetail() {
                 exportsList={exportsList}
                 busy={exportBusy}
                 previewHtml={previewHtml}
+                previewPlainText={previewPlainText}
                 onPreviewHtml={handlePreviewExportHtml}
                 onGeneratePdf={handleGeneratePdfExport}
               />

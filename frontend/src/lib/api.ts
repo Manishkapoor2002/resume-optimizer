@@ -28,6 +28,7 @@ import type {
   ResumeScore,
   ResumeVersion,
   ResumeVersionListResponse,
+  SectionKey,
   SignedUrlResponse,
   TemplateId,
   TemplateListResponse,
@@ -635,6 +636,7 @@ export const apiClient = {
       template_id: TemplateId;
       page_size: PageSize;
       ats_mode: boolean;
+      section_order?: SectionKey[];
     }
   ): Promise<ExportPreviewResponse> {
     return request<ExportPreviewResponse>(`/projects/${projectId}/exports/preview`, {
@@ -650,6 +652,7 @@ export const apiClient = {
       template_id: TemplateId;
       page_size: PageSize;
       ats_mode: boolean;
+      section_order?: SectionKey[];
     }
   ): Promise<GeneratedDocument> {
     return request<GeneratedDocument>(`/projects/${projectId}/exports/generate`, {

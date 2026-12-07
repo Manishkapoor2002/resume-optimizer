@@ -144,6 +144,16 @@ describe("ExportWorkspace", () => {
       templateId: "modern_technical",
       pageSize: "letter",
       atsMode: true,
+      sectionOrder: [
+        "summary",
+        "experience",
+        "projects",
+        "education",
+        "skills",
+        "certifications",
+        "achievements",
+        "publications",
+      ],
     });
 
     fireEvent.change(screen.getByLabelText("Page Size"), { target: { value: "a4" } });
@@ -156,6 +166,16 @@ describe("ExportWorkspace", () => {
       templateId: "modern_technical",
       pageSize: "a4",
       atsMode: false,
+      sectionOrder: [
+        "summary",
+        "experience",
+        "projects",
+        "education",
+        "skills",
+        "certifications",
+        "achievements",
+        "publications",
+      ],
     });
 
     expect(screen.getByText(/QA: passed/i)).toBeInTheDocument();
@@ -183,5 +203,65 @@ describe("ExportWorkspace", () => {
     expect(screen.getByTitle("Generated PDF Preview (Full Screen)")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Exit Full Screen/i }));
     expect(screen.queryByTitle("Generated PDF Preview (Full Screen)")).not.toBeInTheDocument();
+  });
+
+  it("supports section reordering and toggling ATS plain-text preview", () => {
+    const onPreviewHtml = vi.fn();
+    const onGeneratePdf = vi.fn();
+
+    const approvedVersion: ResumeVersion = {
+      id: "ver-approved",
+      project_id: "proj-1",
+      version_number: 1,
+      job_description_id: null,
+      parent_version_id: null,
+      structured_json: baseStructured,
+      markdown_content: "# Jane Doe",
+      change_summary: [],
+      approval_status: "approved",
+      approved_at: "2026-12-06T01:00:00Z",
+      created_at: "2026-12-06T00:00:00Z",
+      updated_at: "2026-12-06T00:00:00Z",
+    };
+
+    render(
+      <ExportWorkspace
+        projectId="proj-1"
+        versions={[approvedVersion]}
+        templates={templates}
+        exportsList={[]}
+        busy={false}
+        previewHtml="<html><body><h1>Jane Doe</h1></body></html>"
+        previewPlainText={"JANE DOE\nSUMMARY\nBackend engineer."}
+        onPreviewHtml={onPreviewHtml}
+        onGeneratePdf={onGeneratePdf}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Move Skills up" }));
+    expect(onPreviewHtml).toHaveBeenCalledWith({
+      versionId: "ver-approved",
+      templateId: "classic_professional",
+      pageSize: "letter",
+      atsMode: true,
+      sectionOrder: [
+        "summary",
+        "experience",
+        "projects",
+        "skills",
+        "education",
+        "certifications",
+        "achievements",
+        "publications",
+      ],
+    });
+
+    expect(screen.getByTitle("HTML Template Preview")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "ATS Text" }));
+    expect(screen.getByText(/JANE DOE/)).toBeInTheDocument();
+    expect(screen.queryByTitle("HTML Template Preview")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Visual" }));
+    expect(screen.getByTitle("HTML Template Preview")).toBeInTheDocument();
   });
 });
