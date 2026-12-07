@@ -1,7 +1,9 @@
 """Document text extraction for PDF (PyMuPDF + pdfplumber + OCR), DOCX, TXT, and MD."""
 
 import io
+import os
 import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -273,9 +275,59 @@ def _extract_page_with_pdfplumber(file_path: Path, page_index: int) -> str:
         return ""
 
 
+def _default_tesseract_candidates(sys_platform: str) -> list[Path]:
+    """Return standard OS-specific Tesseract install locations."""
+    if sys_platform.startswith("win"):
+        candidates = [
+            Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
+            / "Tesseract-OCR"
+            / "tesseract.exe",
+            Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"))
+            / "Tesseract-OCR"
+            / "tesseract.exe",
+        ]
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            candidates.append(
+                Path(local_app_data) / "Programs" / "Tesseract-OCR" / "tesseract.exe"
+            )
+        return candidates
+    if sys_platform == "darwin":
+        return [
+            Path("/opt/homebrew/bin/tesseract"),
+            Path("/usr/local/bin/tesseract"),
+            Path("/opt/local/bin/tesseract"),
+        ]
+    return []
+
+
+def resolve_tesseract_cmd(
+    cmd: str | None = None,
+    *,
+    platform: str | None = None,
+) -> str | None:
+    """Resolve Tesseract executable path across Linux, macOS, and Windows."""
+    target = cmd or settings.tesseract_cmd
+    found = shutil.which(target)
+    if found:
+        return found
+
+    target_path = Path(target)
+    if target_path.is_file():
+        return str(target_path)
+
+    if Path(target).name in {"tesseract", "tesseract.exe"}:
+        sys_platform = platform or sys.platform
+        for candidate in _default_tesseract_candidates(sys_platform):
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
 def _run_ocr_on_page(page: pymupdf.Page) -> str:
     """Rasterize a PDF page at 300 DPI and run Tesseract OCR."""
-    if shutil.which(settings.tesseract_cmd) is None:
+    tesseract_bin = resolve_tesseract_cmd()
+    if tesseract_bin is None:
         raise AppError(
             code="OCR_UNAVAILABLE",
             message=(
@@ -285,7 +337,7 @@ def _run_ocr_on_page(page: pymupdf.Page) -> str:
             status_code=503,
             retryable=False,
         )
-    pytesseract.pytesseract.tesseract_cmd = settings.tesseract_cmd
+    pytesseract.pytesseract.tesseract_cmd = tesseract_bin
     pixmap = page.get_pixmap(dpi=300)
     image = Image.open(io.BytesIO(pixmap.tobytes("png")))  # type: ignore[no-untyped-call]
     try:

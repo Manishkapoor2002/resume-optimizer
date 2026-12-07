@@ -44,9 +44,11 @@ Ensure the following tools and system libraries are installed before setting up 
 - **Google Gemini API Key** (`GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/)) — required for AI parsing, analysis, scoring, feedback, JD matching, rewriting, and final evaluation
 - **Google Chrome / Chromium** (optional; used for running Playwright browser E2E tests)
 
-### OS Native Dependencies (Linux / Ubuntu / Debian)
-Install native libraries required for WeasyPrint PDF rendering and Tesseract scanned-PDF OCR:
+### OS Native Dependencies
 
+Install the native libraries required for **WeasyPrint** PDF rendering and (optionally) **Tesseract** scanned-PDF OCR:
+
+#### Linux (Ubuntu / Debian)
 ```bash
 sudo apt-get update
 sudo apt-get install -y \
@@ -57,6 +59,16 @@ sudo apt-get install -y \
   libgdk-pixbuf-2.0-0 \
   libffi-dev
 ```
+
+#### macOS (Homebrew)
+```bash
+brew install pango cairo gdk-pixbuf libffi tesseract
+```
+*(Both `./run.sh` and `python3 run.py` automatically configure `DYLD_FALLBACK_LIBRARY_PATH` so WeasyPrint finds Homebrew libraries on Apple Silicon and Intel Macs.)*
+
+#### Windows 10 / 11
+1. **WeasyPrint (PDF export):** Install the **GTK3 Runtime** for Windows (`GTK for Windows Runtime Environment Installer` from [tschoonj/GTK-for-Windows-Runtime-Environment-Installer](https://github.com/tschoonj/GTK-for-Windows-Runtime-Environment-Installer/releases)), or via MSYS2 (`mingw-w64-x86_64-pango`). Ensure its `bin` folder is on your `PATH`.
+2. **Tesseract OCR (optional, for scanned PDFs):** Install via winget (`winget install UB-Mannheim.TesseractOCR`) or the [UB-Mannheim installer](https://github.com/UB-Mannheim/tesseract/wiki). Default installs under `C:\Program Files\Tesseract-OCR\tesseract.exe` are detected automatically.
 
 - **`libpango-*` / `libcairo2` / `libgdk-pixbuf-*` / `libffi-dev`:** Required by WeasyPrint to generate PDFs. Font assets (`Inter`, `Lato`, `Liberation Sans`, `Liberation Serif`) are already bundled locally under `backend/app/assets/fonts/`.
 - **`tesseract-ocr`:** Optional unless uploading scanned/image-only PDFs; selectable-text PDF, DOCX, TXT, and MD files work without it.
@@ -114,6 +126,7 @@ Any blank task variable falls back to `GEMINI_DEFAULT_MODEL` (`gemini-3.5-flash-
 ### Backend Setup
 From the repository root:
 
+#### Linux / macOS
 ```bash
 cd backend
 
@@ -131,6 +144,24 @@ uv pip install --python .venv/bin/python \
 
 *(Without `uv`, you can use `python3 -m venv .venv`, `.venv/bin/pip install -e ".[dev]"`, and `.venv/bin/pip install <spacy-wheel-url>`.)*
 
+#### Windows (PowerShell)
+```powershell
+cd backend
+
+# 1. Create Python 3.12 virtual environment and install backend + dev dependencies
+uv venv --python 3.12 .venv
+uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
+
+# 2. Install spaCy English NLP model
+uv pip install --python .venv\Scripts\python.exe `
+  https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+
+# 3. Run Alembic migrations to initialize the SQLite database
+.venv\Scripts\alembic.exe upgrade head
+```
+
+*(Without `uv`, you can use `py -3 -m venv .venv`, `.venv\Scripts\pip.exe install -e ".[dev]"`, and `.venv\Scripts\pip.exe install <spacy-wheel-url>`.)*
+
 ### Frontend Setup
 From the repository root:
 
@@ -144,12 +175,22 @@ npm install
 ## 4. How to Run the Application
 
 ### Option A — One-Command Launcher (Recommended)
-From the repository root, run the unified executor script (runs Alembic migrations, starts the FastAPI backend, waits for health, and launches Vite):
+From the repository root, run the cross-platform launcher (runs Alembic migrations, starts the FastAPI backend, waits for health, and launches Vite):
 
-```bash
-./run.sh
-```
-- Pass `--no-reload`, `--skip-migrate`, `--backend-port <port>`, or `--frontend-port <port>` as needed (`./run.sh --help` for options).
+- **All platforms (Windows / macOS / Linux):**
+  ```bash
+  python run.py
+  ```
+- **Windows PowerShell:**
+  ```powershell
+  .\run.ps1
+  ```
+- **Linux / macOS (Bash):**
+  ```bash
+  ./run.sh
+  ```
+
+- Pass `--no-reload`, `--skip-migrate`, `--backend-port <port>`, or `--frontend-port <port>` as needed (`python run.py --help` or `./run.sh --help` for options; PowerShell uses `-NoReload`, `-SkipMigrate`, `-BackendPort`, `-FrontendPort`).
 - Press `Ctrl+C` to cleanly stop both servers.
 
 ### Option B — Manual Two-Terminal Launch
@@ -157,8 +198,11 @@ Run the backend API server and the Vite React frontend in two separate terminals
 
 ### Terminal 1 — Start Backend (Port `8000`)
 ```bash
-cd backend
-.venv/bin/uvicorn app.main:app --reload --port 8000
+# Linux / macOS:
+cd backend && .venv/bin/uvicorn app.main:app --reload --port 8000
+
+# Windows PowerShell:
+cd backend; .venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
 ```
 - API root: `http://127.0.0.1:8000/api/v1`
 - Interactive Swagger docs: `http://127.0.0.1:8000/docs`
@@ -222,8 +266,11 @@ npm run test:e2e
 - **Database table missing (`no such table: resume_projects`):**
   Run `cd backend && .venv/bin/alembic upgrade head` before launching Uvicorn.
 - **Tesseract OCR notice (`Tesseract OCR binary not detected`):**
-  Install `tesseract-ocr` (`sudo apt-get install tesseract-ocr`) if you need OCR for image-only/scanned PDFs; selectable-text PDF, DOCX, TXT, and MD uploads continue working without Tesseract.
+  Install Tesseract (`sudo apt-get install tesseract-ocr` on Ubuntu/Debian, `brew install tesseract` on macOS, or `winget install UB-Mannheim.TesseractOCR` on Windows) if you need OCR for image-only/scanned PDFs; selectable-text PDF, DOCX, TXT, and MD uploads continue working without Tesseract.
 - **WeasyPrint font or library errors:**
-  Install native Pango/Cairo packages (`libpango-1.0-0 libpangocairo-1.0-0 libcairo2 libgdk-pixbuf-2.0-0 libffi-dev`). Font assets (`Inter`, `Lato`, `Liberation Sans`, `Liberation Serif`) are already bundled locally under `backend/app/assets/fonts/`.
+  - **Linux:** `sudo apt-get install libpango-1.0-0 libpangocairo-1.0-0 libcairo2 libgdk-pixbuf-2.0-0 libffi-dev`
+  - **macOS:** `brew install pango cairo gdk-pixbuf libffi` (and launch with `python3 run.py` or `./run.sh` so `DYLD_FALLBACK_LIBRARY_PATH` includes `/opt/homebrew/lib:/usr/local/lib`)
+  - **Windows:** Install the GTK3 Runtime for Windows and verify its `bin` folder is on `PATH`.
+  Font assets (`Inter`, `Lato`, `Liberation Sans`, `Liberation Serif`) are already bundled locally under `backend/app/assets/fonts/`.
 - **Gemini `429` quota/rate limits or `401`/`403` auth errors:**
   The centralized `GeminiClient` + `AIRouter` automatically retries transient `429`/`503` errors with exponential backoff and surfaces actionable structured error banners in the UI. Verify `GEMINI_API_KEY` in `.env` and test via **Settings & AI -> Test Gemini Connection**.

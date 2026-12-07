@@ -5,6 +5,11 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$ROOT_DIR/backend"
 FRONTEND_DIR="$ROOT_DIR/frontend"
 
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  # Help WeasyPrint locate Homebrew native libraries (pango/cairo/gdk-pixbuf) on macOS.
+  export DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib:/usr/local/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+fi
+
 BACKEND_PORT="${PORT:-8000}"
 FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 RELOAD_FLAG="--reload"
@@ -165,4 +170,10 @@ echo "  Press Ctrl+C to stop both services cleanly."
 echo "===================================================="
 echo ""
 
-wait -n "$BACKEND_PID" "$FRONTEND_PID"
+# Portable process monitor (macOS ships Bash 3.2, which lacks `wait -n`).
+while kill -0 "$BACKEND_PID" 2>/dev/null && kill -0 "$FRONTEND_PID" 2>/dev/null; do
+  sleep 1
+done
+
+wait "$BACKEND_PID" 2>/dev/null || true
+wait "$FRONTEND_PID" 2>/dev/null || true
