@@ -1,5 +1,7 @@
+import * as React from "react";
 import { AlertTriangle } from "lucide-react";
 import { Link } from "react-router-dom";
+import { AuthContext } from "@/context/useAuth";
 import type { HealthResponse } from "@/types/api";
 
 interface SystemStatusBannerProps {
@@ -7,22 +9,28 @@ interface SystemStatusBannerProps {
 }
 
 export function SystemStatusBanner({ health }: SystemStatusBannerProps) {
+  const auth = React.useContext(AuthContext);
+  const currentUser = auth?.user ?? null;
+
   if (!health) return null;
 
+  const isAdmin = currentUser ? currentUser.role === "admin" : true;
   const warnings: string[] = [];
   if (!health.gemini.api_key_configured) {
     warnings.push(
       "Gemini API key is not configured. Add a personal key in Settings or configure backend .env."
     );
   }
-  if (!health.capabilities.tesseract_available) {
-    warnings.push("Tesseract OCR binary not detected (scanned PDF OCR unavailable).");
-  }
-  if (!health.capabilities.weasyprint_available) {
-    warnings.push("WeasyPrint libraries unavailable (PDF generation disabled).");
-  }
-  if (!health.capabilities.spacy_model_loaded) {
-    warnings.push("spaCy English model (en_core_web_sm) is not installed.");
+  if (isAdmin) {
+    if (!health.capabilities.tesseract_available) {
+      warnings.push("Tesseract OCR binary not detected (scanned PDF OCR unavailable).");
+    }
+    if (!health.capabilities.weasyprint_available) {
+      warnings.push("WeasyPrint libraries unavailable (PDF generation disabled).");
+    }
+    if (!health.capabilities.spacy_model_loaded) {
+      warnings.push("spaCy English model (en_core_web_sm) is not installed.");
+    }
   }
 
   if (warnings.length === 0) return null;
