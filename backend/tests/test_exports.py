@@ -414,3 +414,56 @@ def test_generate_pdf_adapts_layout_to_fit_single_page(tmp_path: Path) -> None:
     assert report.overlapping_blocks_count == 0
     assert report.word_recall_ratio >= 0.95
     assert status == "passed"
+
+
+def test_pdf_renders_clickable_safe_links_and_blocks_unsafe_schemes(tmp_path: Path) -> None:
+    import pymupdf
+
+    from app.schemas.document import ProjectItem
+    from app.services.pdf_generator import render_resume_html
+
+    resume = ParsedResume(
+        contact=ContactInfo(
+            full_name="Alex Rivera",
+            email="alex@example.com",
+            phone="+1-555-0199",
+            location="Austin, TX",
+            linkedin="https://www.linkedin.com/in/alex-rivera/",
+            github="github.com/alexrivera",
+            portfolio="javascript:alert(1)",
+        ),
+        projects=[
+            ProjectItem(
+                id="proj-1",
+                name="OpenResume",
+                technologies=["Python", "FastAPI"],
+                url="https://github.com/alexrivera/openresume",
+                highlights=["Built single-page ATS PDF generator."],
+            )
+        ],
+    )
+
+    html = render_resume_html(resume, template_id="classic_professional")
+    assert 'href="mailto:alex@example.com"' in html
+    assert 'href="https://www.linkedin.com/in/alex-rivera/"' in html
+    assert ">linkedin.com/in/alex-rivera</a>" in html
+    assert 'href="https://github.com/alexrivera"' in html
+    assert 'href="https://github.com/alexrivera/openresume"' in html
+    assert 'href="javascript:' not in html.lower()
+
+    pdf_bytes = generate_resume_pdf(
+        resume,
+        tmp_path / "links.pdf",
+        template_id="classic_professional",
+        page_size="letter",
+    )
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        uris = {link.get("uri") for link in doc[0].get_links() if link.get("uri")}
+    finally:
+        doc.close()
+
+    assert "mailto:alex@example.com" in uris
+    assert "https://www.linkedin.com/in/alex-rivera/" in uris
+    assert "https://github.com/alexrivera" in uris
+    assert "https://github.com/alexrivera/openresume" in uris

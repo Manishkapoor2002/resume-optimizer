@@ -1,6 +1,8 @@
 """Shared ATS-strict resume formatting helpers for Markdown, HTML/PDF, and DOCX makers."""
 
 import re
+from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from app.schemas.document import ContactInfo, ParsedResume
 
@@ -126,6 +128,52 @@ def format_freeform_date_range(raw: str | None) -> str | None:
     return format_ats_date(val) or val
 
 
+@dataclass(frozen=True)
+class ContactLinkItem:
+    """Structured contact item with optional validated hyperlink target."""
+
+    label: str
+    href: str | None = None
+
+
+def sanitize_link_url(raw: str | None, *, allow_mailto: bool = False) -> str | None:
+    """Return a safe http(s)/mailto href or None if empty/unsafe."""
+    val = (raw or "").strip()
+    if not val or any(ch.isspace() or ord(ch) < 32 for ch in val):
+        return None
+    lower = val.lower()
+    if lower.startswith("mailto:"):
+        if allow_mailto and "@" in val[7:]:
+            return val
+        return None
+    if allow_mailto and "@" in val and "://" not in val and "/" not in val:
+        return f"mailto:{val}"
+    if "://" in val:
+        parsed = urlsplit(val)
+        if parsed.scheme.lower() in {"http", "https"} and parsed.netloc:
+            return val
+        return None
+    if ":" in val.split("/", 1)[0]:
+        return None
+    candidate = f"https://{val}"
+    parsed = urlsplit(candidate)
+    if parsed.netloc and "." in parsed.netloc:
+        return candidate
+    return None
+
+
+def format_link_label(raw: str) -> str:
+    """Format a URL cleanly for resume display by stripping scheme/www/trailing slash."""
+    cleaned = raw.strip()
+    for prefix in ("mailto:", "https://", "http://"):
+        if cleaned.lower().startswith(prefix):
+            cleaned = cleaned[len(prefix) :]
+            break
+    if cleaned.lower().startswith("www."):
+        cleaned = cleaned[4:]
+    return cleaned.rstrip("/")
+
+
 def format_contact_values(contact: ContactInfo) -> list[str]:
     """Return non-empty contact display values in logical top-of-document reading order."""
     raw_fields = [
@@ -138,6 +186,34 @@ def format_contact_values(contact: ContactInfo) -> list[str]:
         *contact.other_links,
     ]
     return [item.strip() for item in raw_fields if item and item.strip()]
+
+
+def format_contact_entries(contact: ContactInfo) -> list[ContactLinkItem]:
+    """Return ordered contact items with validated clickable hrefs where applicable."""
+    entries: list[ContactLinkItem] = []
+    if contact.phone and contact.phone.strip():
+        entries.append(ContactLinkItem(label=contact.phone.strip()))
+    if contact.email and contact.email.strip():
+        email_val = contact.email.strip()
+        entries.append(
+            ContactLinkItem(
+                label=email_val,
+                href=sanitize_link_url(email_val, allow_mailto=True),
+            )
+        )
+    if contact.location and contact.location.strip():
+        entries.append(ContactLinkItem(label=contact.location.strip()))
+    for url_val in (contact.linkedin, contact.github, contact.portfolio, *contact.other_links):
+        if url_val and url_val.strip():
+            raw = url_val.strip()
+            href = sanitize_link_url(raw)
+            entries.append(
+                ContactLinkItem(
+                    label=format_link_label(raw) if href else raw,
+                    href=href,
+                )
+            )
+    return entries
 
 
 def normalize_resume_for_export(resume: ParsedResume) -> ParsedResume:
