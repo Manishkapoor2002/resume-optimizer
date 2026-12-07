@@ -1,0 +1,19 @@
+{
+  "name": "Resume Optimizer",
+  "short_name": "ResumeOpt",
+  "description": "Privacy-first ATS resume analysis, scoring, job matching, and single-page PDF optimization.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f7fb",
+  "theme_color": "#0066cc",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

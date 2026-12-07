@@ -69,7 +69,7 @@ export function WorkflowStepper({
         </div>
       </div>
 
-      <ol className="grid grid-cols-2 gap-2.5 sm:grid-cols-5 lg:grid-cols-10">
+      <ol className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-5 sm:overflow-visible sm:pb-0 lg:grid-cols-10">
         {WORKFLOW_STAGES.map((stage, idx) => {
           const isCompleted = idx < currentIndex;
           const isCurrent = idx === currentIndex;
@@ -124,7 +124,7 @@ export function WorkflowStepper({
           );
 
           return (
-            <li key={stage.key} className="flex">
+            <li key={stage.key} className="flex min-w-[112px] shrink-0 snap-start sm:min-w-0">
               {targetSection ? (
                 <button
                   type="button"

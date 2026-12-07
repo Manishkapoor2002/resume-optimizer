@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { AppShell } from "@/components/layout/AppShell";
 import { Card, CardContent } from "@/components/ui/card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 
@@ -72,5 +74,19 @@ describe("Apple Glasslight UI Primitives", () => {
     fireEvent.mouseMove(card, { clientX: 220, clientY: 110 });
     expect(card.style.getPropertyValue("--glint-x")).toBe("120px");
     expect(card.style.getPropertyValue("--glint-y")).toBe("60px");
+  });
+
+  it("renders desktop sidebar and smartphone bottom tab navigation in AppShell", () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AppShell health={null}>
+          <div>Workspace body</div>
+        </AppShell>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Mobile bottom navigation" })).toBeInTheDocument();
+    expect(screen.getByText("Workspace body")).toBeInTheDocument();
   });
 });
