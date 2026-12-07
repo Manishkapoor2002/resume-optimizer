@@ -5,7 +5,37 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-TemplateId = Literal["classic_professional", "modern_technical", "executive_professional"]
+TemplateId = Literal[
+    "classic_professional",
+    "modern_technical",
+    "executive_professional",
+    "software_engineer",
+    "tech_lead",
+    "product_manager",
+    "data_analyst",
+    "fresher_entry",
+    "experienced_pro",
+]
+SectionKey = Literal[
+    "summary",
+    "experience",
+    "projects",
+    "education",
+    "skills",
+    "certifications",
+    "achievements",
+    "publications",
+]
+DEFAULT_SECTION_ORDER: tuple[SectionKey, ...] = (
+    "summary",
+    "experience",
+    "projects",
+    "education",
+    "skills",
+    "certifications",
+    "achievements",
+    "publications",
+)
 PageSize = Literal["letter", "a4"]
 QAStatus = Literal["passed", "warn", "failed"]
 
@@ -33,12 +63,14 @@ class ExportPreviewRequest(BaseModel):
     template_id: TemplateId = "classic_professional"
     page_size: PageSize = "letter"
     ats_mode: bool = True
+    section_order: list[SectionKey] | None = Field(default=None, max_length=12)
 
 
 class ExportPreviewResponse(BaseModel):
     """HTML preview payload suitable for sandboxed iframe rendering."""
 
     html_content: str
+    plain_text_preview: str = ""
     template_id: TemplateId
     page_size: PageSize
     ats_mode: bool
@@ -51,6 +83,7 @@ class GenerateExportRequest(BaseModel):
     template_id: TemplateId = "classic_professional"
     page_size: PageSize = "letter"
     ats_mode: bool = True
+    section_order: list[SectionKey] | None = Field(default=None, max_length=12)
 
 
 class PDFQualityReport(BaseModel):

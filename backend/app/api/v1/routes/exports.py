@@ -40,7 +40,12 @@ from app.schemas.export import (
 )
 from app.services.docx_generator import generate_resume_docx
 from app.services.locks import project_lock_manager
-from app.services.pdf_generator import generate_resume_pdf, list_templates, render_resume_html
+from app.services.pdf_generator import (
+    generate_resume_pdf,
+    list_templates,
+    render_resume_html,
+    render_resume_plain_text,
+)
 from app.services.pdf_qa import inspect_generated_pdf
 from app.services.storage import StorageService
 
@@ -203,9 +208,16 @@ async def preview_export_html(
         page_size=payload.page_size,
         ats_mode=payload.ats_mode,
         include_local_font_faces=False,
+        section_order=payload.section_order,
+    )
+    plain_text = render_resume_plain_text(
+        parsed,
+        template_id=payload.template_id,
+        section_order=payload.section_order,
     )
     return ExportPreviewResponse(
         html_content=html,
+        plain_text_preview=plain_text,
         template_id=payload.template_id,
         page_size=payload.page_size,
         ats_mode=payload.ats_mode,
@@ -252,6 +264,7 @@ async def generate_pdf_export(
             payload.template_id,
             payload.page_size,
             payload.ats_mode,
+            section_order=payload.section_order,
         )
         qa_report, qa_status = await asyncio.to_thread(
             inspect_generated_pdf,

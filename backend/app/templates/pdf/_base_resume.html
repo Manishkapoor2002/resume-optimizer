@@ -161,14 +161,13 @@
     {% endif %}
   </div>
 
-  {% if resume.professional_summary %}
+  {% for sec_key in section_order %}
+  {% if sec_key == "summary" and resume.professional_summary %}
   <section class="section section-summary">
     <h2>Professional Summary</h2>
     <p class="summary-text">{{ resume.professional_summary }}</p>
   </section>
-  {% endif %}
-
-  {% if resume.experience %}
+  {% elif sec_key == "experience" and resume.experience %}
   <section class="section section-experience">
     <h2>Work Experience</h2>
     {% for exp in resume.experience %}
@@ -202,9 +201,7 @@
     </article>
     {% endfor %}
   </section>
-  {% endif %}
-
-  {% if resume.projects %}
+  {% elif sec_key == "projects" and resume.projects %}
   <section class="section section-projects">
     <h2>Projects</h2>
     {% for proj in resume.projects %}
@@ -236,9 +233,7 @@
     </article>
     {% endfor %}
   </section>
-  {% endif %}
-
-  {% if resume.education %}
+  {% elif sec_key == "education" and resume.education %}
   <section class="section section-education">
     <h2>Education</h2>
     {% for edu in resume.education %}
@@ -273,9 +268,7 @@
     </article>
     {% endfor %}
   </section>
-  {% endif %}
-
-  {% if resume.skills.categories or resume.skills.uncategorized %}
+  {% elif sec_key == "skills" and (resume.skills.categories or resume.skills.uncategorized) %}
   <section class="section section-skills">
     <h2>Skills</h2>
     <div class="skills-container">
@@ -291,9 +284,7 @@
       {% endif %}
     </div>
   </section>
-  {% endif %}
-
-  {% if resume.certifications %}
+  {% elif sec_key == "certifications" and resume.certifications %}
   <section class="section section-certifications">
     <h2>Certifications</h2>
     <ul class="bullet-list">
@@ -302,9 +293,7 @@
       {% endfor %}
     </ul>
   </section>
-  {% endif %}
-
-  {% if resume.achievements %}
+  {% elif sec_key == "achievements" and resume.achievements %}
   <section class="section section-achievements">
     <h2>Achievements</h2>
     <ul class="bullet-list">
@@ -313,9 +302,7 @@
       {% endfor %}
     </ul>
   </section>
-  {% endif %}
-
-  {% if resume.publications %}
+  {% elif sec_key == "publications" and resume.publications %}
   <section class="section section-publications">
     <h2>Publications</h2>
     <ul class="bullet-list">
@@ -331,6 +318,7 @@
     </ul>
   </section>
   {% endif %}
+  {% endfor %}
 
   {% for add_sec in resume.additional_sections %}
   {% if add_sec.items %}
