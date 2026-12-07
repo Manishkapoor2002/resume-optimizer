@@ -1,4 +1,5 @@
 import * as React from "react";
+import { SpeedInsights } from "@vercel/speed-insights/react";
 import { LogOut, UserCheck } from "lucide-react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { LoadingSpinner } from "@/components/common/LoadingSpinner";
@@ -77,6 +78,7 @@ export default function App() {
       <BrowserRouter>
         <AuthProvider>
           <AppRoutes />
+          <SpeedInsights />
         </AuthProvider>
       </BrowserRouter>
     </ThemeProvider>
