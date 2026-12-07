@@ -6,9 +6,11 @@ import {
   Eye,
   FileCheck2,
   FileText,
+  Maximize2,
   Printer,
   RefreshCw,
 } from "lucide-react";
+import { PdfViewerModal } from "@/components/common/PdfViewerModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -66,6 +68,7 @@ export function ExportWorkspace({
   const [selectedExportId, setSelectedExportId] = React.useState<string | null>(
     exportsList[0]?.id ?? null
   );
+  const [fullscreenPdfOpen, setFullscreenPdfOpen] = React.useState(false);
 
   React.useEffect(() => {
     if (versions.length === 0) {
@@ -457,7 +460,16 @@ export function ExportWorkspace({
                   className="h-[420px] w-full rounded-2xl border border-border/70 bg-white/50 dark:bg-black/20"
                 />
 
-                <div className="flex justify-end">
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setFullscreenPdfOpen(true)}
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                    View Full Screen
+                  </Button>
                   <Button
                     size="sm"
                     variant="outline"
@@ -476,6 +488,15 @@ export function ExportWorkspace({
                     Regenerate PDF
                   </Button>
                 </div>
+
+                <PdfViewerModal
+                  open={fullscreenPdfOpen}
+                  onClose={() => setFullscreenPdfOpen(false)}
+                  title="Generated PDF Preview"
+                  subtitle={`${activeExport.template_id.replace(/_/g, " ")} • ${activeExport.page_size.toUpperCase()}`}
+                  pdfUrl={apiClient.getExportPdfUrl(projectId, activeExport.id)}
+                  downloadUrl={apiClient.getExportPdfUrl(projectId, activeExport.id, true)}
+                />
               </CardContent>
             </Card>
           ) : null}

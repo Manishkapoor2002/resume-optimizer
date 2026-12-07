@@ -114,6 +114,11 @@ export interface TaskModelInfo {
 
 export interface ModelRegistryResponse {
   api_key_configured: boolean;
+  user_api_key_configured?: boolean;
+  user_api_key_hint?: string | null;
+  user_api_key_updated_at?: string | null;
+  server_api_key_configured?: boolean;
+  active_key_source?: "user" | "server" | "none";
   provider: string;
   default_model: string;
   timeout_seconds: number;

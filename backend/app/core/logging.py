@@ -18,6 +18,7 @@ _SECRET_PATTERNS = [
 _SENSITIVE_KEYS = {
     "api_key",
     "gemini_api_key",
+    "gemini_api_key_encrypted",
     "x-goog-api-key",
     "openrouter_api_key",
     "auth_secret_key",

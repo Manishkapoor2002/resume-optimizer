@@ -185,8 +185,6 @@ class Settings(BaseSettings):
             raise ValueError(
                 "AUTH_SECRET_KEY must be set to >= 32 characters without defaults in production."
             )
-        if not self.gemini_configured:
-            raise ValueError("GEMINI_API_KEY must be configured in production.")
         if not self.cookie_secure:
             raise ValueError("SESSION_COOKIE_SECURE must be enabled in production.")
 

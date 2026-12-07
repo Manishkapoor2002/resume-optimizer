@@ -178,5 +178,10 @@ describe("ExportWorkspace", () => {
       "href",
       "/api/v1/projects/proj-1/exports/exp-1/markdown"
     );
+
+    fireEvent.click(screen.getByRole("button", { name: /View Full Screen/i }));
+    expect(screen.getByTitle("Generated PDF Preview (Full Screen)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Exit Full Screen/i }));
+    expect(screen.queryByTitle("Generated PDF Preview (Full Screen)")).not.toBeInTheDocument();
   });
 });

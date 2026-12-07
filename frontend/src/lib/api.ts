@@ -230,6 +230,19 @@ export const apiClient = {
     return request<ModelRegistryResponse>("/settings/models");
   },
 
+  saveGeminiKey(apiKey: string): Promise<ModelRegistryResponse> {
+    return request<ModelRegistryResponse>("/settings/gemini-key", {
+      method: "PUT",
+      body: JSON.stringify({ api_key: apiKey }),
+    });
+  },
+
+  deleteGeminiKey(): Promise<ModelRegistryResponse> {
+    return request<ModelRegistryResponse>("/settings/gemini-key", {
+      method: "DELETE",
+    });
+  },
+
   testGemini(model?: string): Promise<GeminiTestResponse> {
     return request<GeminiTestResponse>("/settings/test-gemini", {
       method: "POST",

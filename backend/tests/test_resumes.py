@@ -380,3 +380,92 @@ async def test_ai_parse_privacy_gate_edit_and_downstream_stale_marking(
     updated_proj = (await api_client.get(f"/api/v1/projects/{project_id}")).json()
     assert updated_proj["is_analysis_stale"] is True
     assert updated_proj["is_score_stale"] is True
+
+
+def test_asymmetric_sidebar_pdf_and_hyperlink_recovery(tmp_path: Path) -> None:
+    """Verify asymmetric 32/68 sidebars stay ordered and clickable link URIs are recovered."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((40, 50), "PRIYA SHARMA", fontsize=16)
+    # 32% left sidebar (x ~ 40..175)
+    page.insert_text((40, 110), "SKILLS", fontsize=11)
+    page.insert_text((40, 130), "Python, Playwright, SQL", fontsize=9)
+    page.insert_text((40, 160), "CERTIFICATIONS", fontsize=11)
+    page.insert_text((40, 180), "ISTQB Foundation | 2023", fontsize=9)
+    # Right main panel starting at x=210 (before mid_x=306!) extending to 560
+    page.insert_text((210, 110), "EXPERIENCE", fontsize=11)
+    page.insert_text(
+        (210, 130),
+        "Lead SDET | FinGrid Technologies | Jan 2022 - Present | Bengaluru, India",
+        fontsize=10,
+    )
+    page.insert_text((210, 150), "- Built resilient API automation frameworks", fontsize=9)
+    # Clickable hyperlink whose visible text omits the actual URI
+    rect = pymupdf.Rect(40, 70, 120, 88)
+    page.insert_textbox(rect, "LinkedIn Profile", fontsize=9)
+    page.insert_link(
+        {
+            "kind": pymupdf.LINK_URI,
+            "from": rect,
+            "uri": "https://linkedin.com/in/priyasharma-qa",
+        }
+    )
+    pdf_path = tmp_path / "sidebar_links.pdf"
+    pdf_path.write_bytes(doc.tobytes())
+    doc.close()
+
+    extracted = extract_document_text(pdf_path, ".pdf")
+    text = extracted.text
+    assert text.index("SKILLS") < text.index("CERTIFICATIONS") < text.index("EXPERIENCE")
+    assert "https://linkedin.com/in/priyasharma-qa" in text
+
+
+def test_docx_header_and_rich_deterministic_section_parsing(tmp_path: Path) -> None:
+    """Verify DOCX header extraction and accurate structured parsing across all sections."""
+    document = docx.Document()
+    header = document.sections[0].header
+    header.paragraphs[0].text = "Rohan Kulkarni | rohan@example.org | +91 98765 43210 | Pune, India"
+    document.add_paragraph("CAREER PROFILE: Staff QA architect focused on reliable platforms.")
+    document.add_paragraph("TECHNICAL PROFICIENCIES: Python, FastAPI, Docker, PostgreSQL")
+    document.add_paragraph("WORK HISTORY")
+    document.add_paragraph("CloudScale Systems — Bengaluru, India")
+    document.add_paragraph("Staff SDET | May 2021 - Present")
+    document.add_paragraph("- Automated contract test suites cutting regression time by 60%.")
+    document.add_paragraph("Technologies: Python, Playwright, Pytest")
+    document.add_paragraph("ACADEMIC BACKGROUND")
+    document.add_paragraph(
+        "Pune Institute of Technology | B.Tech | Computer Engineering | 2015 - 2019 | GPA: 8.9/10"
+    )
+    document.add_paragraph("CERTIFICATIONS")
+    document.add_paragraph(
+        "AWS Certified Developer | Amazon Web Services | 2024 | Credential ID: AWS-12345"
+    )
+    document.add_paragraph("PUBLICATIONS")
+    document.add_paragraph("Zero-Flake CI Pipelines | TestConf Journal | 2023 | https://example.org/paper")
+
+    docx_path = tmp_path / "rich_resume.docx"
+    document.save(str(docx_path))
+
+    extracted = extract_document_text(docx_path, ".docx")
+    from app.services.documents.parser import deterministic_parse_resume
+
+    parsed = deterministic_parse_resume(extracted.text)
+    assert parsed.contact.full_name == "Rohan Kulkarni"
+    assert parsed.contact.email == "rohan@example.org"
+    assert parsed.contact.phone and "98765" in parsed.contact.phone
+    assert parsed.contact.location == "Pune, India"
+    assert "Staff QA architect" in (parsed.professional_summary or "")
+    assert "Python" in parsed.skills.uncategorized
+    assert len(parsed.experience) == 1
+    assert parsed.experience[0].company == "CloudScale Systems"
+    assert parsed.experience[0].job_title == "Staff SDET"
+    assert parsed.experience[0].is_current is True
+    assert parsed.experience[0].start_date == "May 2021"
+    assert "Playwright" in parsed.experience[0].technologies
+    assert len(parsed.education) == 1
+    assert parsed.education[0].gpa == "8.9/10"
+    assert parsed.education[0].degree == "B.Tech"
+    assert len(parsed.certifications) == 1
+    assert parsed.certifications[0].credential_id == "AWS-12345"
+    assert len(parsed.publications) == 1
+    assert parsed.publications[0].title == "Zero-Flake CI Pipelines"

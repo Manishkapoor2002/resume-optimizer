@@ -1,10 +1,11 @@
 import * as React from "react";
-import { CheckCircle2, Cpu, PlugZap, XCircle } from "lucide-react";
+import { CheckCircle2, Cpu, KeyRound, PlugZap, ShieldCheck, Trash2, XCircle } from "lucide-react";
 import { ErrorBanner } from "@/components/common/ErrorBanner";
 import { LoadingSpinner } from "@/components/common/LoadingSpinner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { ApiClientError, apiClient } from "@/lib/api";
 import type { GeminiTestResponse, HealthResponse, ModelRegistryResponse } from "@/types/api";
 
@@ -19,6 +20,9 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
   const [error, setError] = React.useState<ApiClientError | null>(null);
   const [testing, setTesting] = React.useState(false);
   const [testResult, setTestResult] = React.useState<GeminiTestResponse | null>(null);
+  const [personalKeyInput, setPersonalKeyInput] = React.useState("");
+  const [savingKey, setSavingKey] = React.useState(false);
+  const [keyStatusMessage, setKeyStatusMessage] = React.useState<string | null>(null);
 
   const loadSettings = React.useCallback(async () => {
     setLoading(true);
@@ -70,6 +74,89 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
     }
   };
 
+  const handleSavePersonalKey = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const cleaned = personalKeyInput.trim();
+    if (cleaned.length < 10 || /\s/.test(cleaned)) {
+      setError(
+        new ApiClientError(
+          {
+            code: "INVALID_API_KEY",
+            message: "Enter a valid Gemini API key (at least 10 characters with no spaces).",
+            retryable: false,
+            details: {},
+          },
+          422
+        )
+      );
+      return;
+    }
+
+    setSavingKey(true);
+    setError(null);
+    setKeyStatusMessage(null);
+    setTestResult(null);
+    try {
+      const updated = await apiClient.saveGeminiKey(cleaned);
+      setRegistry(updated);
+      setPersonalKeyInput("");
+      setKeyStatusMessage(
+        `Personal Gemini API key (${updated.user_api_key_hint ?? "saved"}) encrypted and activated for your account.`
+      );
+      await onRefreshHealth();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err
+          : new ApiClientError(
+              {
+                code: "KEY_SAVE_FAILED",
+                message: "Failed to save personal Gemini API key.",
+                retryable: true,
+                details: {},
+              },
+              0
+            )
+      );
+    } finally {
+      setSavingKey(false);
+    }
+  };
+
+  const handleDeletePersonalKey = async () => {
+    setSavingKey(true);
+    setError(null);
+    setKeyStatusMessage(null);
+    setTestResult(null);
+    try {
+      const updated = await apiClient.deleteGeminiKey();
+      setRegistry(updated);
+      setPersonalKeyInput("");
+      setKeyStatusMessage(
+        updated.server_api_key_configured
+          ? "Personal key removed. Requests will fall back to the server Gemini key."
+          : "Personal Gemini API key removed."
+      );
+      await onRefreshHealth();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err
+          : new ApiClientError(
+              {
+                code: "KEY_DELETE_FAILED",
+                message: "Failed to remove personal Gemini API key.",
+                retryable: true,
+                details: {},
+              },
+              0
+            )
+      );
+    } finally {
+      setSavingKey(false);
+    }
+  };
+
   if (loading) {
     return <LoadingSpinner label="Loading AI & system settings..." />;
   }
@@ -110,22 +197,43 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
         </div>
       ) : null}
 
+      {keyStatusMessage ? (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900 backdrop-blur-md motion-safe:animate-fade-up dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-200"
+        >
+          <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+          <span>{keyStatusMessage}</span>
+        </div>
+      ) : null}
+
       <div className="grid gap-5 md:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Google Gemini API Connection</CardTitle>
             <CardDescription>
-              Configured in backend <code>.env</code> and never exposed to the browser.
+              Keys are encrypted on the backend and never exposed back to the browser.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3.5 text-sm">
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">API Key Status</span>
+              <span className="text-muted-foreground">Effective Key Status</span>
               {registry?.api_key_configured ? (
-                <Badge variant="success">Configured</Badge>
+                <Badge variant="success">
+                  {registry.active_key_source === "user"
+                    ? `Personal Key (${registry.user_api_key_hint ?? "saved"})`
+                    : "Configured"}
+                </Badge>
               ) : (
                 <Badge variant="destructive">Not Configured</Badge>
               )}
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Active Source</span>
+              <span className="font-mono text-xs capitalize">
+                {registry?.active_key_source ??
+                  (registry?.api_key_configured ? "server" : "none")}
+              </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Provider</span>
@@ -145,6 +253,58 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
               <PlugZap className="h-4 w-4" />
               {testing ? "Testing Gemini API..." : "Test Gemini Connection"}
             </Button>
+
+            <div className="border-t border-border/60 pt-4">
+              <form onSubmit={handleSavePersonalKey} noValidate className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="personal-gemini-key"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-foreground"
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-primary" />
+                    Personal Gemini API Key (Optional BYOK)
+                  </label>
+                  {registry?.user_api_key_configured ? (
+                    <Badge variant="outline" className="font-mono text-[10px]">
+                      {registry.user_api_key_hint ?? "Saved"}
+                    </Badge>
+                  ) : null}
+                </div>
+                <Input
+                  id="personal-gemini-key"
+                  type="password"
+                  autoComplete="off"
+                  value={personalKeyInput}
+                  onChange={(e) => setPersonalKeyInput(e.target.value)}
+                  placeholder="AIza... (replaces server key for your account)"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" size="sm" variant="outline" disabled={savingKey}>
+                    <KeyRound className="h-3.5 w-3.5" />
+                    {savingKey ? "Saving..." : "Save Personal Key"}
+                  </Button>
+                  {registry?.user_api_key_configured ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={savingKey}
+                      onClick={() => void handleDeletePersonalKey()}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remove Key
+                    </Button>
+                  ) : null}
+                </div>
+                <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span>
+                    Encrypted with server-side secret before storage, never echoed back in API
+                    responses, and isolated strictly to your projects.
+                  </span>
+                </p>
+              </form>
+            </div>
           </CardContent>
         </Card>
 

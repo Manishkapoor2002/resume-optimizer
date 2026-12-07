@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.core.errors as errors_module
 from app.api.v1.routes.settings import get_ai_router
@@ -154,3 +155,77 @@ async def test_project_lock_manager_blocks_concurrent_runs() -> None:
                 pass
         assert exc_info.value.code == "OPERATION_IN_PROGRESS"
         assert exc_info.value.retryable is True
+
+
+async def test_user_personal_gemini_key_encrypted_isolated_and_routed(
+    api_client: AsyncClient,
+    second_user_client: AsyncClient,
+    test_db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """User personal Gemini key is encrypted at rest, masked in responses, and isolated."""
+    from sqlalchemy import select
+
+    from app.core.config import settings
+    from app.db.models.user import User
+
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    personal_secret = "AIzaSyPersonalUserKeySecret1234567890"
+
+    # Invalid whitespace key fails closed
+    bad_resp = await api_client.put(
+        "/api/v1/settings/gemini-key",
+        json={"api_key": "AIza invalid key with spaces"},
+    )
+    assert bad_resp.status_code == 422
+
+    # Save valid personal key
+    save_resp = await api_client.put(
+        "/api/v1/settings/gemini-key",
+        json={"api_key": personal_secret},
+    )
+    assert save_resp.status_code == 200
+    body = save_resp.json()
+    assert body["api_key_configured"] is True
+    assert body["user_api_key_configured"] is True
+    assert body["active_key_source"] == "user"
+    assert body["user_api_key_hint"] == "...7890"
+    assert personal_secret not in save_resp.text
+
+    # Stored ciphertext is encrypted at rest (no plaintext key in DB)
+    users = (await test_db_session.execute(select(User))).scalars().all()
+    user_a = next(u for u in users if u.email == "testuser@example.com")
+    assert user_a.gemini_api_key_encrypted is not None
+    assert personal_secret not in user_a.gemini_api_key_encrypted
+
+    # User A's health shows configured while User B remains isolated
+    health_a = await api_client.get("/api/v1/health")
+    assert health_a.json()["gemini"]["api_key_configured"] is True
+
+    models_b = await second_user_client.get("/api/v1/settings/models")
+    assert models_b.status_code == 200
+    assert models_b.json()["user_api_key_configured"] is False
+    assert models_b.json()["active_key_source"] == "none"
+
+    # AIRouter resolves User A's decrypted personal key and leaves User B unconfigured
+    router = AIRouter()
+    client_a = await router._resolve_client_for_call(
+        db=test_db_session,
+        user_id=user_a.id,
+        project_id=None,
+    )
+    assert client_a._api_key_override == personal_secret
+
+    user_b = next(u for u in users if u.email == "seconduser@example.com")
+    client_b = await router._resolve_client_for_call(
+        db=test_db_session,
+        user_id=user_b.id,
+        project_id=None,
+    )
+    assert client_b._api_key_override is None
+
+    # Delete clears stored credentials cleanly
+    del_resp = await api_client.delete("/api/v1/settings/gemini-key")
+    assert del_resp.status_code == 200
+    assert del_resp.json()["user_api_key_configured"] is False
+    assert del_resp.json()["active_key_source"] == "none"

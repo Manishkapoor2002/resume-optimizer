@@ -1,6 +1,9 @@
-"""Settings and Gemini connection testing schemas."""
+"""Settings, personal API credentials, and Gemini connection testing schemas."""
 
-from pydantic import BaseModel, Field
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
 
 
 class TaskModelInfo(BaseModel):
@@ -13,14 +16,36 @@ class TaskModelInfo(BaseModel):
 
 
 class ModelRegistryResponse(BaseModel):
-    """Response schema for GET /api/v1/settings/models."""
+    """Response schema for GET /api/v1/settings/models and key management routes."""
 
     api_key_configured: bool
+    user_api_key_configured: bool = False
+    user_api_key_hint: str | None = None
+    user_api_key_updated_at: datetime | None = None
+    server_api_key_configured: bool = False
+    active_key_source: Literal["user", "server", "none"] = "none"
     provider: str = "google-gemini"
     default_model: str
     timeout_seconds: int
     max_retries: int
     tasks: list[TaskModelInfo]
+
+
+class UserGeminiKeyRequest(BaseModel):
+    """Payload for saving a user-supplied personal Gemini API key."""
+
+    api_key: str = Field(..., min_length=10, max_length=256)
+
+    @field_validator("api_key")
+    @classmethod
+    def validate_api_key_format(cls, value: str) -> str:
+        """Trim surrounding whitespace and reject embedded whitespace or control characters."""
+        cleaned = value.strip()
+        if not cleaned or any(ch.isspace() or ord(ch) < 32 for ch in cleaned):
+            raise ValueError("Gemini API key must be a single continuous token without spaces.")
+        if len(cleaned) < 10:
+            raise ValueError("Gemini API key looks too short.")
+        return cleaned
 
 
 class GeminiTestRequest(BaseModel):

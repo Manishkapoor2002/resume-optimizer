@@ -29,7 +29,7 @@ export function AppRoutes() {
 
   React.useEffect(() => {
     void refreshHealth();
-  }, [refreshHealth]);
+  }, [refreshHealth, isAuthenticated]);
 
   return (
     <AppShell health={health}>
