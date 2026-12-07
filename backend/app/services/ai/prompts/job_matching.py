@@ -6,7 +6,9 @@ from typing import Any
 from app.services.ai.prompts import wrap_untrusted_data
 
 JD_EXTRACTION_SYSTEM_PROMPT = """You are a precise technical recruiter parsing a job description.
-Extract the structured requirements verbatim without inventing skills or assumptions.
+Extract structured requirements verbatim without inventing skills or assumptions.
+Strictly separate must-have qualifications (`required_skills`) from nice-to-have bonuses
+(`preferred_skills`), and capture exact tools, seniority signals, and domain terminology.
 Output ONLY valid JSON matching the exact schema below:
 
 {
@@ -42,8 +44,12 @@ STRICT RULES:
    - experience_fit ("Experience & Responsibilities Fit"): score in [0..30]
    - preferred_terminology ("Preferred Skills & Domain Terminology"): score in [0..20]
    - education_certifications ("Education & Certifications"): score in [0..10]
-5. The alignment score measures documented alignment ONLY, never interview probability.
-6. Output ONLY valid JSON matching the exact schema below:
+5. Use `experience_prioritization` to provide a concrete tailoring strategy: rank which verified
+   experiences and projects to emphasize in the top third of the resume, and note truthful
+   transferable framing for `partial_match` requirements. Flag genuine qualification gaps or
+   posting risk/scope mismatches transparently inside `genuine_gaps`.
+6. The alignment score measures documented alignment ONLY, never interview probability.
+7. Output ONLY valid JSON matching the exact schema below:
 
 {
   "overall_alignment_score": 74,

@@ -10,7 +10,10 @@ Your task is to generate a complete, cohesive, top-scoring ATS-strict resume str
 verified candidate information, approved feedback proposals, and optional target job alignment.
 
 STRICT WRITING, ATS & FACTUAL RULES:
-1. Structure every experience bullet as: Action Verb + Task/Skill + Quantified Result.
+1. Structure every experience bullet as: Action Verb + Task/Skill + Quantified Result
+   (CAR/STAR compression: concise Problem/Context -> Action -> Verified Result). For senior,
+   staff, director, VP, or executive targets, emphasize "so what" strategic leadership,
+   cross-functional scope, P&L/cost/reliability impact, and verified team scale over tactical tasks.
    Ban vague duty lists ("Responsible for managing...", "Worked on...", "Helped with...",
    "Duties included...")—use present tense for current roles and past tense for prior roles.
 2. Standardize ALL employment and education dates identically across the entire resume
