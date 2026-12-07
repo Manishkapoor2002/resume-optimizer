@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     csrf_cookie_name: str = "ro_csrf_token"
     session_cookie_secure: bool | None = None
     session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    admin_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
     # Database
     database_url: str = "sqlite+aiosqlite:///./data/resume_optimizer.db"
@@ -156,6 +157,20 @@ class Settings(BaseSettings):
                 return [str(item).strip() for item in loaded if str(item).strip()]
             return [item.strip() for item in stripped.split(",") if item.strip()]
         return v
+
+    @field_validator("admin_emails", mode="before")
+    @classmethod
+    def parse_admin_emails(cls, v: str | list[str]) -> list[str]:
+        """Parse lowercase admin email allowlist from JSON array or comma-separated string."""
+        if isinstance(v, str):
+            stripped = v.strip()
+            if not stripped:
+                return []
+            if stripped.startswith("["):
+                loaded = json.loads(stripped)
+                return [str(item).strip().lower() for item in loaded if str(item).strip()]
+            return [item.strip().lower() for item in stripped.split(",") if item.strip()]
+        return [str(item).strip().lower() for item in v if str(item).strip()]
 
     @property
     def cookie_secure(self) -> bool:

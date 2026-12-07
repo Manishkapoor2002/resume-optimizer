@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiClientError, apiClient } from "@/lib/api";
+import { AuthContext } from "@/context/useAuth";
 import type { GeminiTestResponse, HealthResponse, ModelRegistryResponse } from "@/types/api";
 
 interface SettingsProps {
@@ -15,6 +16,8 @@ interface SettingsProps {
 }
 
 export function Settings({ health, onRefreshHealth }: SettingsProps) {
+  const auth = React.useContext(AuthContext);
+  const currentUser = auth?.user ?? null;
   const [registry, setRegistry] = React.useState<ModelRegistryResponse | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<ApiClientError | null>(null);
@@ -161,16 +164,26 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
     return <LoadingSpinner label="Loading AI & system settings..." />;
   }
 
+  const isAdmin = currentUser
+    ? currentUser.role === "admin"
+    : Boolean(registry?.is_admin_view || (registry?.tasks?.length ?? 0) > 0);
+
   return (
     <div className="space-y-6 motion-safe:animate-fade-up">
-      <div className="space-y-1.5">
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground">
-          Settings & System Capabilities
-        </h1>
-        <p className="max-w-[65ch] text-sm leading-relaxed text-muted-foreground">
-          Inspect backend Google Gemini API configuration, per-task model routing, and native
-          document dependencies. API keys remain strictly server-side.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1.5">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground">
+            {isAdmin ? "Settings & System Capabilities" : "Account & AI Key Settings"}
+          </h1>
+          <p className="max-w-[65ch] text-sm leading-relaxed text-muted-foreground">
+            {isAdmin
+              ? "Inspect backend Google Gemini API configuration, per-task model routing, and native document dependencies. API keys remain strictly server-side."
+              : "Manage your personal Google Gemini API key (BYOK) and verify your AI connection. Keys are encrypted on the backend and never exposed to the browser."}
+          </p>
+        </div>
+        <Badge variant={isAdmin ? "default" : "secondary"}>
+          {isAdmin ? "Administrator" : "Standard Account"}
+        </Badge>
       </div>
 
       {error ? (
@@ -207,7 +220,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
         </div>
       ) : null}
 
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className={isAdmin ? "grid gap-5 md:grid-cols-2" : "max-w-2xl"}>
         <Card>
           <CardHeader>
             <CardTitle>Google Gemini API Connection</CardTitle>
@@ -235,20 +248,24 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
                   (registry?.api_key_configured ? "server" : "none")}
               </span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Provider</span>
-              <span className="font-mono text-xs">{registry?.provider}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Default Model</span>
-              <span className="font-mono text-xs">{registry?.default_model}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Timeout / Max Retries</span>
-              <span className="font-mono text-xs tabular-nums">
-                {registry?.timeout_seconds}s / {registry?.max_retries}
-              </span>
-            </div>
+            {isAdmin ? (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Provider</span>
+                  <span className="font-mono text-xs">{registry?.provider}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Default Model</span>
+                  <span className="font-mono text-xs">{registry?.default_model}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Timeout / Max Retries</span>
+                  <span className="font-mono text-xs tabular-nums">
+                    {registry?.timeout_seconds}s / {registry?.max_retries}
+                  </span>
+                </div>
+              </>
+            ) : null}
             <Button onClick={handleTestConnection} disabled={testing} className="mt-2 w-full">
               <PlugZap className="h-4 w-4" />
               {testing ? "Testing Gemini API..." : "Test Gemini Connection"}
@@ -308,87 +325,91 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Local System Capabilities</CardTitle>
-            <CardDescription>
-              Runtime availability reported by <code>GET /api/v1/health</code>.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            {[
-              { label: "SQLite Database", ok: health?.database_connected ?? false },
-              { label: "SQLite Foreign Keys", ok: health?.foreign_keys_enabled ?? false },
-              { label: "Tesseract OCR", ok: health?.capabilities.tesseract_available ?? false },
-              { label: "WeasyPrint PDF Engine", ok: health?.capabilities.weasyprint_available ?? false },
-              { label: "spaCy NLP Model", ok: health?.capabilities.spacy_model_loaded ?? false },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="glass-subtle flex items-center justify-between rounded-2xl px-3.5 py-2.5"
-              >
-                <span className="text-muted-foreground">{item.label}</span>
-                {item.ok ? (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
-                    <CheckCircle2 className="h-4 w-4" /> Ready
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-300">
-                    <XCircle className="h-4 w-4" /> Unavailable
-                  </span>
-                )}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        {isAdmin ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Local System Capabilities</CardTitle>
+              <CardDescription>
+                Runtime availability reported by <code>GET /api/v1/health</code>.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              {[
+                { label: "SQLite Database", ok: health?.database_connected ?? false },
+                { label: "SQLite Foreign Keys", ok: health?.foreign_keys_enabled ?? false },
+                { label: "Tesseract OCR", ok: health?.capabilities.tesseract_available ?? false },
+                { label: "WeasyPrint PDF Engine", ok: health?.capabilities.weasyprint_available ?? false },
+                { label: "spaCy NLP Model", ok: health?.capabilities.spacy_model_loaded ?? false },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className="glass-subtle flex items-center justify-between rounded-2xl px-3.5 py-2.5"
+                >
+                  <span className="text-muted-foreground">{item.label}</span>
+                  {item.ok ? (
+                    <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
+                      <CheckCircle2 className="h-4 w-4" /> Ready
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-300">
+                      <XCircle className="h-4 w-4" /> Unavailable
+                    </span>
+                  )}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        ) : null}
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-primary" />
-            Task Model Registry
-          </CardTitle>
-          <CardDescription>
-            Each workflow task resolves its configured model or falls back to the default model.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-border/60 text-xs font-medium text-muted-foreground">
-                  <th className="py-2.5 pr-4">Task</th>
-                  <th className="py-2.5 pr-4">Resolved Model</th>
-                  <th className="py-2.5 pr-4">Source</th>
-                  <th className="py-2.5">Temperature</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/40">
-                {registry?.tasks.map((task) => (
-                  <tr
-                    key={task.task}
-                    className="transition-colors hover:bg-white/40 dark:hover:bg-white/[0.03]"
-                  >
-                    <td className="py-3 pr-4 font-medium capitalize">
-                      {task.task.replace("_", " ")}
-                    </td>
-                    <td className="py-3 pr-4 font-mono text-xs">{task.model}</td>
-                    <td className="py-3 pr-4">
-                      <Badge variant={task.is_override ? "default" : "secondary"}>
-                        {task.is_override ? "Task Override" : "Default Fallback"}
-                      </Badge>
-                    </td>
-                    <td className="py-3 font-mono text-xs tabular-nums">
-                      {task.temperature.toFixed(1)}
-                    </td>
+      {isAdmin ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Cpu className="h-4 w-4 text-primary" />
+              Task Model Registry
+            </CardTitle>
+            <CardDescription>
+              Each workflow task resolves its configured model or falls back to the default model.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border/60 text-xs font-medium text-muted-foreground">
+                    <th className="py-2.5 pr-4">Task</th>
+                    <th className="py-2.5 pr-4">Resolved Model</th>
+                    <th className="py-2.5 pr-4">Source</th>
+                    <th className="py-2.5">Temperature</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+                </thead>
+                <tbody className="divide-y divide-border/40">
+                  {registry?.tasks.map((task) => (
+                    <tr
+                      key={task.task}
+                      className="transition-colors hover:bg-white/40 dark:hover:bg-white/[0.03]"
+                    >
+                      <td className="py-3 pr-4 font-medium capitalize">
+                        {task.task.replace("_", " ")}
+                      </td>
+                      <td className="py-3 pr-4 font-mono text-xs">{task.model}</td>
+                      <td className="py-3 pr-4">
+                        <Badge variant={task.is_override ? "default" : "secondary"}>
+                          {task.is_override ? "Task Override" : "Default Fallback"}
+                        </Badge>
+                      </td>
+                      <td className="py-3 font-mono text-xs tabular-nums">
+                        {task.temperature.toFixed(1)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

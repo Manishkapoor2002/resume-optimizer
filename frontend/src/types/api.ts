@@ -113,6 +113,7 @@ export interface TaskModelInfo {
 }
 
 export interface ModelRegistryResponse {
+  is_admin_view?: boolean;
   api_key_configured: boolean;
   user_api_key_configured?: boolean;
   user_api_key_hint?: string | null;
@@ -120,9 +121,9 @@ export interface ModelRegistryResponse {
   server_api_key_configured?: boolean;
   active_key_source?: "user" | "server" | "none";
   provider: string;
-  default_model: string;
-  timeout_seconds: number;
-  max_retries: number;
+  default_model?: string | null;
+  timeout_seconds?: number | null;
+  max_retries?: number | null;
   tasks: TaskModelInfo[];
 }
 

@@ -26,11 +26,12 @@ async def test_health_endpoint_returns_capabilities_without_secrets(
 
     assert data["status"] == "ok"
     assert data["database_connected"] is True
-    assert data["foreign_keys_enabled"] is True
+    assert data["foreign_keys_enabled"] is False
     assert "gemini_api_key" not in str(data)
-    assert data["gemini"]["default_model"] == "gemini-3.5-flash-lite"
+    assert data["gemini"]["default_model"] == ""
+    assert data["gemini"]["task_models"] == {}
     assert "capabilities" in data
-    assert isinstance(data["capabilities"]["weasyprint_available"], bool)
+    assert data["capabilities"]["weasyprint_available"] is False
 
 
 async def test_project_crud_privacy_and_storage_cleanup(
@@ -98,7 +99,20 @@ async def test_settings_models_and_gemini_test_endpoint(
     assert models_resp.status_code == 200
     models_data = models_resp.json()
     assert models_data["provider"] == "google-gemini"
-    assert len(models_data["tasks"]) == 7
+    assert models_data["is_admin_view"] is False
+    assert models_data["tasks"] == []
+    assert models_data["default_model"] is None
+
+    admin_resp = await api_client.get("/api/v1/settings/admin")
+    assert admin_resp.status_code == 403
+    assert admin_resp.json()["error"]["code"] == "ADMIN_REQUIRED"
+
+    model_override_resp = await api_client.post(
+        "/api/v1/settings/test-gemini",
+        json={"model": "gemini-4-hydrogen"},
+    )
+    assert model_override_resp.status_code == 403
+    assert model_override_resp.json()["error"]["code"] == "ADMIN_REQUIRED"
 
     # Mock AIRouter on FastAPI app
     mock_sdk = SimpleNamespace(
@@ -229,3 +243,49 @@ async def test_user_personal_gemini_key_encrypted_isolated_and_routed(
     assert del_resp.status_code == 200
     assert del_resp.json()["user_api_key_configured"] is False
     assert del_resp.json()["active_key_source"] == "none"
+
+
+async def test_admin_role_allows_full_settings_and_prevents_register_escalation(
+    api_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.config import settings
+
+    # Public registration must reject self-assigned role field (extra="forbid")
+    escalation = await api_client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "attacker@example.com",
+            "full_name": "Attacker",
+            "password": "StrongPassword123!",
+            "role": "admin",
+        },
+    )
+    assert escalation.status_code == 422
+
+    # Allowlisted admin email receives admin role and full settings/health diagnostics
+    monkeypatch.setattr(settings, "admin_emails", ["boss@example.com"])
+    reg_admin = await api_client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "boss@example.com",
+            "full_name": "Platform Admin",
+            "password": "StrongPassword123!",
+        },
+    )
+    assert reg_admin.status_code == 201
+    admin_payload = reg_admin.json()
+    assert admin_payload["user"]["role"] == "admin"
+
+    headers = {"Authorization": f"Bearer {admin_payload['access_token']}"}
+    admin_settings = await api_client.get("/api/v1/settings/admin", headers=headers)
+    assert admin_settings.status_code == 200
+    admin_data = admin_settings.json()
+    assert admin_data["is_admin_view"] is True
+    assert len(admin_data["tasks"]) == 7
+    assert admin_data["foreign_keys_enabled"] is True
+    assert isinstance(admin_data["capabilities"]["weasyprint_available"], bool)
+
+    admin_health = await api_client.get("/api/v1/health", headers=headers)
+    assert admin_health.status_code == 200
+    assert admin_health.json()["foreign_keys_enabled"] is True
+    assert admin_health.json()["gemini"]["default_model"] == "gemini-3.5-flash-lite"

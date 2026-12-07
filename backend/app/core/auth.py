@@ -262,3 +262,23 @@ async def get_current_user(
     """FastAPI dependency returning the authenticated User."""
     user, _ = await authenticate_request(request, db, enforce_csrf=True)
     return user
+
+
+async def require_admin(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """FastAPI dependency enforcing server-side admin role authorization."""
+    if current_user.role != "admin":
+        audit_event(
+            "admin_access_denied",
+            user_id=current_user.id,
+            outcome="denied",
+            detail=f"role={current_user.role}",
+        )
+        raise AppError(
+            code="ADMIN_REQUIRED",
+            message="Administrator privileges are required to access this resource.",
+            status_code=status.HTTP_403_FORBIDDEN,
+            retryable=False,
+        )
+    return current_user
