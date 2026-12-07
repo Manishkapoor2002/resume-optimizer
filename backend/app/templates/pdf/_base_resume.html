@@ -37,6 +37,18 @@
       page-break-after: avoid;
     }
 
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .resume-link {
+      text-decoration: underline;
+      text-decoration-thickness: 0.45pt;
+      text-underline-offset: 1.5pt;
+      text-decoration-color: #6B7280;
+    }
+
     .entry {
       break-inside: avoid;
       page-break-inside: avoid;
@@ -44,15 +56,14 @@
     }
 
     .contact-line {
-      margin-top: 2.5pt;
+      margin-top: 2pt;
       font-size: {{ layout.meta_size_pt }}pt;
-      color: #374151;
+      color: #1F2937;
     }
 
-    .contact-line a {
-      color: inherit;
-      text-decoration: none;
-      overflow-wrap: anywhere;
+    .contact-sep {
+      margin: 0 4.5pt;
+      color: #6B7280;
     }
 
     .row-header {
@@ -62,27 +73,60 @@
       gap: 10pt;
     }
 
+    .row-subheader {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10pt;
+      margin-top: 1.5pt;
+      font-size: {{ layout.meta_size_pt }}pt;
+    }
+
     .row-title {
       flex: 1 1 auto;
+    }
+
+    .role-title {
+      font-weight: 700;
+      color: #111827;
+    }
+
+    .company-sub {
+      font-style: italic;
+      color: #1F2937;
     }
 
     .row-dates {
       flex: 0 0 auto;
       white-space: nowrap;
-      color: #374151;
+      color: #111827;
       font-size: {{ layout.meta_size_pt }}pt;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .row-location {
+      flex: 0 0 auto;
+      white-space: nowrap;
+      font-style: italic;
+      color: #374151;
+    }
+
+    .proj-tech {
+      font-style: italic;
+      font-weight: 400;
+      color: #374151;
     }
 
     .bullet-list {
       margin-top: 2.5pt;
-      padding-left: 0;
-      list-style: none;
+      margin-left: 13pt;
+      padding-left: 2pt;
+      list-style-type: disc;
     }
 
     .bullet-list li {
-      padding-left: 11pt;
-      text-indent: -7.5pt;
       margin-bottom: {{ layout.bullet_gap_pt }}pt;
+      padding-left: 1pt;
     }
 
     .section {
@@ -93,10 +137,8 @@
       margin-bottom: {{ layout.bullet_gap_pt }}pt;
     }
 
-    .tech-line {
-      margin-top: 1.8pt;
-      font-size: {{ layout.meta_size_pt }}pt;
-      color: #374151;
+    .entry-desc {
+      margin-top: 1.5pt;
     }
 
     {% block theme_css %}{% endblock %}
@@ -105,9 +147,16 @@
 <body class="template-{{ template_id }} {% if ats_mode %}ats-safe{% else %}enhanced{% endif %}">
   <div class="resume-header">
     <h1 class="candidate-name">{{ resume.contact.full_name or "Candidate Name" }}</h1>
-    {% if contact_items %}
+    {% if contact_entries %}
     <p class="contact-line">
-      {{ contact_items | join("  |  ") }}
+      {% for item in contact_entries -%}
+        {%- if not loop.first %}<span class="contact-sep">|</span>{% endif -%}
+        {%- if item.href -%}
+          <a href="{{ item.href }}" class="resume-link">{{ item.label }}</a>
+        {%- else -%}
+          <span>{{ item.label }}</span>
+        {%- endif -%}
+      {%- endfor %}
     </p>
     {% endif %}
   </div>
@@ -116,6 +165,113 @@
   <section class="section section-summary">
     <h2>Professional Summary</h2>
     <p class="summary-text">{{ resume.professional_summary }}</p>
+  </section>
+  {% endif %}
+
+  {% if resume.experience %}
+  <section class="section section-experience">
+    <h2>Work Experience</h2>
+    {% for exp in resume.experience %}
+    <article class="entry">
+      <div class="row-header">
+        <div class="row-title">
+          <span class="role-title">{{ exp.job_title or "Role" }}</span>
+        </div>
+        {% if exp.start_date or exp.end_date or exp.is_current %}
+        <div class="row-dates">
+          {{ exp.start_date or "" }}{% if exp.start_date %} – {% endif %}{{ "Present" if exp.is_current else (exp.end_date or "") }}
+        </div>
+        {% endif %}
+      </div>
+      {% if exp.company or exp.location %}
+      <div class="row-subheader">
+        <div class="company-sub">{{ exp.company or "" }}</div>
+        {% if exp.location %}
+        <div class="row-location">{{ exp.location }}</div>
+        {% endif %}
+      </div>
+      {% endif %}
+      {% set bullets = exp.responsibilities + exp.achievements %}
+      {% if bullets %}
+      <ul class="bullet-list">
+        {% for bullet in bullets %}
+        <li>{{ bullet }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% if resume.projects %}
+  <section class="section section-projects">
+    <h2>Projects</h2>
+    {% for proj in resume.projects %}
+    <article class="entry">
+      <div class="row-header">
+        <div class="row-title">
+          <span class="role-title">{{ proj.name }}</span>
+          {%- if proj.role %} <span class="muted">({{ proj.role }})</span>{% endif -%}
+          {%- if proj.technologies %} <span class="contact-sep">|</span> <span class="proj-tech">{{ proj.technologies | join(", ") }}</span>{% endif -%}
+          {%- if proj.url -%}
+            {%- set proj_href = proj.url | safe_href -%}
+            {%- if proj_href %} <span class="contact-sep">|</span> <a href="{{ proj_href }}" class="resume-link">{{ proj.url | link_label }}</a>{% else %} <span class="muted">({{ proj.url }})</span>{% endif -%}
+          {%- endif -%}
+        </div>
+        {% if proj.date_range %}
+        <div class="row-dates">{{ proj.date_range }}</div>
+        {% endif %}
+      </div>
+      {% if proj.description %}
+      <p class="entry-desc">{{ proj.description }}</p>
+      {% endif %}
+      {% if proj.highlights %}
+      <ul class="bullet-list">
+        {% for hl in proj.highlights %}
+        <li>{{ hl }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% if resume.education %}
+  <section class="section section-education">
+    <h2>Education</h2>
+    {% for edu in resume.education %}
+    <article class="entry">
+      <div class="row-header">
+        <div class="row-title">
+          <span class="role-title">{{ edu.institution }}</span>
+        </div>
+        {% if edu.start_date or edu.end_date %}
+        <div class="row-dates">
+          {{ edu.start_date or "" }}{% if edu.start_date and edu.end_date %} – {% endif %}{{ edu.end_date or "" }}
+        </div>
+        {% endif %}
+      </div>
+      {% if edu.degree or edu.field_of_study or edu.gpa or edu.location %}
+      <div class="row-subheader">
+        <div class="company-sub">
+          {{ edu.degree or "" }}{% if edu.degree and edu.field_of_study %} in {% endif %}{{ edu.field_of_study or "" }}{% if edu.gpa %} — GPA: {{ edu.gpa }}{% endif %}
+        </div>
+        {% if edu.location %}
+        <div class="row-location">{{ edu.location }}</div>
+        {% endif %}
+      </div>
+      {% endif %}
+      {% if edu.highlights %}
+      <ul class="bullet-list">
+        {% for hl in edu.highlights %}
+        <li>{{ hl }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </article>
+    {% endfor %}
   </section>
   {% endif %}
 
@@ -137,101 +293,12 @@
   </section>
   {% endif %}
 
-  {% if resume.experience %}
-  <section class="section section-experience">
-    <h2>Work Experience</h2>
-    {% for exp in resume.experience %}
-    <article class="entry">
-      <div class="row-header">
-        <div class="row-title">
-          <strong>{{ exp.job_title or "Role" }}</strong>{% if exp.company %} — <span class="company-name">{{ exp.company }}</span>{% endif %}{% if exp.location %}<span class="muted"> ({{ exp.location }})</span>{% endif %}
-        </div>
-        {% if exp.start_date or exp.end_date or exp.is_current %}
-        <div class="row-dates">
-          {{ exp.start_date or "" }}{% if exp.start_date %} – {% endif %}{{ "Present" if exp.is_current else (exp.end_date or "") }}
-        </div>
-        {% endif %}
-      </div>
-      {% set bullets = exp.responsibilities + exp.achievements %}
-      {% if bullets %}
-      <ul class="bullet-list">
-        {% for bullet in bullets %}
-        <li>• {{ bullet }}</li>
-        {% endfor %}
-      </ul>
-      {% endif %}
-      {% if exp.technologies %}
-      <p class="tech-line"><em>Technologies:</em> {{ exp.technologies | join(", ") }}</p>
-      {% endif %}
-    </article>
-    {% endfor %}
-  </section>
-  {% endif %}
-
-  {% if resume.projects %}
-  <section class="section section-projects">
-    <h2>Projects</h2>
-    {% for proj in resume.projects %}
-    <article class="entry">
-      <div class="row-header">
-        <div class="row-title">
-          <strong>{{ proj.name }}</strong>{% if proj.role %} — <span class="muted">{{ proj.role }}</span>{% endif %}{% if proj.url %}<span class="muted"> ({{ proj.url }})</span>{% endif %}
-        </div>
-        {% if proj.date_range %}
-        <div class="row-dates">{{ proj.date_range }}</div>
-        {% endif %}
-      </div>
-      {% if proj.description %}
-      <p class="entry-desc">{{ proj.description }}</p>
-      {% endif %}
-      {% if proj.highlights %}
-      <ul class="bullet-list">
-        {% for hl in proj.highlights %}
-        <li>• {{ hl }}</li>
-        {% endfor %}
-      </ul>
-      {% endif %}
-      {% if proj.technologies %}
-      <p class="tech-line"><em>Technologies:</em> {{ proj.technologies | join(", ") }}</p>
-      {% endif %}
-    </article>
-    {% endfor %}
-  </section>
-  {% endif %}
-
-  {% if resume.education %}
-  <section class="section section-education">
-    <h2>Education</h2>
-    {% for edu in resume.education %}
-    <article class="entry">
-      <div class="row-header">
-        <div class="row-title">
-          <strong>{{ edu.institution }}</strong>{% if edu.degree %} — {{ edu.degree }}{% endif %}{% if edu.field_of_study %}, {{ edu.field_of_study }}{% endif %}{% if edu.gpa %}<span class="muted"> (GPA: {{ edu.gpa }})</span>{% endif %}
-        </div>
-        {% if edu.start_date or edu.end_date %}
-        <div class="row-dates">
-          {{ edu.start_date or "" }}{% if edu.start_date and edu.end_date %} – {% endif %}{{ edu.end_date or "" }}
-        </div>
-        {% endif %}
-      </div>
-      {% if edu.highlights %}
-      <ul class="bullet-list">
-        {% for hl in edu.highlights %}
-        <li>• {{ hl }}</li>
-        {% endfor %}
-      </ul>
-      {% endif %}
-    </article>
-    {% endfor %}
-  </section>
-  {% endif %}
-
   {% if resume.certifications %}
   <section class="section section-certifications">
     <h2>Certifications</h2>
     <ul class="bullet-list">
       {% for cert in resume.certifications %}
-      <li>• <strong>{{ cert.name }}</strong>{% if cert.issuer %} — {{ cert.issuer }}{% endif %}{% if cert.date %} ({{ cert.date }}){% endif %}{% if cert.credential_id %} [ID: {{ cert.credential_id }}]{% endif %}</li>
+      <li><strong>{{ cert.name }}</strong>{% if cert.issuer %} — {{ cert.issuer }}{% endif %}{% if cert.date %} ({{ cert.date }}){% endif %}{% if cert.credential_id %} [ID: {{ cert.credential_id }}]{% endif %}</li>
       {% endfor %}
     </ul>
   </section>
@@ -242,7 +309,7 @@
     <h2>Achievements</h2>
     <ul class="bullet-list">
       {% for ach in resume.achievements %}
-      <li>• {{ ach }}</li>
+      <li>{{ ach }}</li>
       {% endfor %}
     </ul>
   </section>
@@ -253,7 +320,13 @@
     <h2>Publications</h2>
     <ul class="bullet-list">
       {% for pub in resume.publications %}
-      <li>• <strong>{{ pub.title }}</strong>{% if pub.venue %} — {{ pub.venue }}{% endif %}{% if pub.date %} ({{ pub.date }}){% endif %}{% if pub.url %} ({{ pub.url }}){% endif %}</li>
+      <li>
+        <strong>{{ pub.title }}</strong>{% if pub.venue %} — {{ pub.venue }}{% endif %}{% if pub.date %} ({{ pub.date }}){% endif %}
+        {%- if pub.url -%}
+          {%- set pub_href = pub.url | safe_href -%}
+          {%- if pub_href %} — <a href="{{ pub_href }}" class="resume-link">{{ pub.url | link_label }}</a>{% else %} ({{ pub.url }}){% endif -%}
+        {%- endif -%}
+      </li>
       {% endfor %}
     </ul>
   </section>
@@ -265,7 +338,7 @@
     <h2>{{ add_sec.title }}</h2>
     <ul class="bullet-list">
       {% for item in add_sec.items %}
-      <li>• {{ item }}</li>
+      <li>{{ item }}</li>
       {% endfor %}
     </ul>
   </section>

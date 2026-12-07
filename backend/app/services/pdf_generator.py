@@ -9,7 +9,13 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from app.core.errors import AppError
 from app.schemas.document import ParsedResume
 from app.schemas.export import PageSize, TemplateId, TemplateInfo
-from app.services.resume_formatting import format_contact_values, normalize_resume_for_export
+from app.services.resume_formatting import (
+    format_contact_entries,
+    format_contact_values,
+    format_link_label,
+    normalize_resume_for_export,
+    sanitize_link_url,
+)
 
 _APP_DIR = Path(__file__).resolve().parents[1]
 TEMPLATES_DIR = _APP_DIR / "templates" / "pdf"
@@ -91,15 +97,15 @@ _SINGLE_PAGE_TIERS: tuple[PDFLayoutTier, ...] = (
         margin_a4="8mm",
         body_size_pt=10.0,
         meta_size_pt=10.0,
-        line_height=1.14,
+        line_height=1.18,
         name_size_pt=13.5,
         header_pad_pt=3.0,
         header_gap_pt=3.5,
         h2_size_pt=10.0,
-        h2_gap_pt=2.0,
-        section_gap_pt=3.5,
-        entry_gap_pt=2.0,
-        bullet_gap_pt=0.2,
+        h2_gap_pt=2.5,
+        section_gap_pt=4.0,
+        entry_gap_pt=2.5,
+        bullet_gap_pt=0.8,
     ),
 )
 
@@ -159,6 +165,8 @@ _jinja_env = Environment(
     loader=FileSystemLoader(str(TEMPLATES_DIR)),
     autoescape=select_autoescape(enabled_extensions=("html", "xml"), default_for_string=True),
 )
+_jinja_env.filters["safe_href"] = sanitize_link_url
+_jinja_env.filters["link_label"] = format_link_label
 
 
 def list_templates() -> list[TemplateInfo]:
@@ -209,6 +217,7 @@ def render_resume_html(
     return template.render(
         resume=normalized_resume,
         contact_items=format_contact_values(normalized_resume.contact),
+        contact_entries=format_contact_entries(normalized_resume.contact),
         template_id=template_id,
         page_size=page_size,
         page_margin=page_margin,
