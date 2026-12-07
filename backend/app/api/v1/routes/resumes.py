@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import (
-    enforce_ai_guardrails,
+    ai_guardrails_context,
     enforce_general_rate_limit,
     get_owned_project_or_404,
 )
@@ -33,7 +33,7 @@ from app.schemas.document import (
 from app.services.ai.router import AIRouter
 from app.services.documents.extractor import extract_document_text
 from app.services.documents.parser import deterministic_parse_resume, normalize_resume_with_ai
-from app.services.documents.validator import validate_upload_bytes
+from app.services.documents.validator import read_upload_bounded, validate_upload_bytes
 from app.services.locks import project_lock_manager
 from app.services.storage import StorageService
 
@@ -104,8 +104,8 @@ async def upload_resume(
 ) -> ResumeDocumentResponse:
     """Validate, persist immutably, and extract raw text from an uploaded resume."""
     filename = file.filename or "resume.txt"
-    content = await file.read()
     try:
+        content = await read_upload_bounded(file)
         validated = validate_upload_bytes(filename, content)
     except AppError as exc:
         audit_event(
@@ -189,17 +189,15 @@ async def parse_resume_structure(
             code="PRIVACY_NOT_ACKNOWLEDGED",
         )
 
-    if use_ai:
-        await enforce_ai_guardrails(request, current_user=current_user, db=db)
-
     async with project_lock_manager.acquire(project.id, "resume extraction"):
         if use_ai:
-            parsed = await normalize_resume_with_ai(
-                extracted_text=doc.extracted_text,
-                ai_router=ai_router,
-                db=db,
-                project_id=project.id,
-            )
+            async with ai_guardrails_context(request, current_user=current_user, db=db):
+                parsed = await normalize_resume_with_ai(
+                    extracted_text=doc.extracted_text,
+                    ai_router=ai_router,
+                    db=db,
+                    project_id=project.id,
+                )
             ai_normalized = True
         else:
             parsed = deterministic_parse_resume(doc.extracted_text)

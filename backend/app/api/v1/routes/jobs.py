@@ -34,7 +34,7 @@ from app.schemas.job import (
 )
 from app.services.ai.router import AIRouter
 from app.services.documents.extractor import extract_document_text
-from app.services.documents.validator import validate_upload_bytes
+from app.services.documents.validator import read_upload_bounded, validate_upload_bytes
 from app.services.job_matcher import (
     apply_skill_confirmations,
     extract_jd_requirements,
@@ -146,8 +146,8 @@ async def upload_job_description(
 ) -> JobDescriptionResponse:
     """Upload a JD document (PDF, DOCX, TXT, MD) and extract its raw text."""
     filename = file.filename or "job_description.txt"
-    content = await file.read()
     try:
+        content = await read_upload_bounded(file)
         validated = validate_upload_bytes(filename, content)
     except AppError as exc:
         audit_event(

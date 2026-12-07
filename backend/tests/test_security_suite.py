@@ -2,6 +2,7 @@
 
 import zipfile
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 
 import jwt
@@ -362,3 +363,115 @@ async def test_security_headers_and_prod_docs_disabled(monkeypatch: pytest.Monke
         assert "Strict-Transport-Security" in health_resp.headers
         assert health_resp.headers["Cache-Control"] == "no-store"
         assert "default-src 'self'" in health_resp.headers["Content-Security-Policy"]
+
+
+async def test_pdf_oversized_mediabox_rejected_before_ocr(api_client: AsyncClient) -> None:
+    """PDFs with oversized page MediaBox dimensions are rejected before OCR rasterization."""
+    import pymupdf
+
+    doc = pymupdf.open()
+    doc.new_page(width=14400, height=14400)
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    proj = (await api_client.post("/api/v1/projects", json={"title": "MediaBox Check"})).json()
+    resp = await api_client.post(
+        f"/api/v1/projects/{proj['id']}/resume/upload",
+        files={"file": ("oversized.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error"]["code"] == "INVALID_PDF_DIMENSIONS"
+
+
+async def test_chunked_request_without_content_length_enforces_body_limit(
+    anon_client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Streamed/chunked requests without Content-Length still trigger 413 REQUEST_TOO_LARGE."""
+    monkeypatch.setattr(settings, "max_request_body_bytes", 256)
+
+    async def stream_chunks() -> Any:
+        yield b"x" * 150
+        yield b"y" * 150
+
+    resp = await anon_client.post("/api/v1/auth/login", content=stream_chunks())
+    assert resp.status_code == 413
+    assert resp.json()["error"]["code"] == "REQUEST_TOO_LARGE"
+
+
+async def test_xff_leftmost_spoofing_cannot_bypass_rate_limit(
+    test_db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Right-to-left X-Forwarded-For parsing blocks rotating leftmost IP spoofing."""
+    from app.db.database import get_db
+
+    monkeypatch.setattr(settings, "rate_limit_auth_per_minute", 3)
+    test_app = create_app()
+
+    async def override_get_db() -> Any:
+        yield test_db_session
+
+    test_app.dependency_overrides[get_db] = override_get_db
+    async with AsyncClient(
+        transport=ASGITransport(app=test_app, client=("127.0.0.1", 54321)),
+        base_url="http://testserver",
+    ) as client:
+        statuses: list[int] = []
+        for idx in range(4):
+            resp = await client.post(
+                "/api/v1/auth/login",
+                json={"email": "nobody@example.com", "password": "wrongpassword"},
+                headers={"X-Forwarded-For": f"203.0.113.{idx + 1}, 198.51.100.99"},
+            )
+            statuses.append(resp.status_code)
+        assert statuses == [401, 401, 401, 429]
+
+
+async def test_concurrent_ai_requests_cannot_bypass_daily_quota(
+    api_client: AsyncClient,
+    test_db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Concurrent AI requests serialize on per-user quota reservation and cannot exceed quota."""
+    import asyncio
+
+    from app.api.v1.routes import settings as settings_route
+
+    proj = (await api_client.post("/api/v1/projects", json={"title": "Concurrent Quota"})).json()
+    user_id = proj["owner_id"]
+    for idx in range(2):
+        test_db_session.add(
+            AIUsageLog(
+                project_id=proj["id"],
+                user_id=user_id,
+                task_type=f"seed_{idx}",
+                model="gemini-3.5-flash-lite",
+                success=True,
+            )
+        )
+    await test_db_session.commit()
+    monkeypatch.setattr(settings, "ai_daily_user_quota", 3)
+
+    async def slow_test_connection(**_kwargs: Any) -> Any:
+        await asyncio.sleep(0.05)
+        return SimpleNamespace(
+            model="gemini-3.5-flash-lite",
+            prompt_tokens=1,
+            completion_tokens=1,
+            total_tokens=2,
+        )
+
+    fake_router = SimpleNamespace(test_connection=slow_test_connection)
+    api_client._transport.app.dependency_overrides[settings_route.get_ai_router] = (  # type: ignore[attr-defined]
+        lambda: fake_router
+    )
+    try:
+        responses = await asyncio.gather(
+            *[api_client.post("/api/v1/settings/test-gemini") for _ in range(5)]
+        )
+    finally:
+        api_client._transport.app.dependency_overrides.pop(settings_route.get_ai_router, None)  # type: ignore[attr-defined]
+
+    codes = sorted(r.status_code for r in responses)
+    assert codes == [200, 429, 429, 429, 429]

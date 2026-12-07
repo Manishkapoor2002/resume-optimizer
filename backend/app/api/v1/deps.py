@@ -1,5 +1,8 @@
 """Shared FastAPI dependencies for authentication, project ownership, rate limits, and quotas."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,7 +11,7 @@ from app.core.auth import get_current_user
 from app.core.config import settings
 from app.core.errors import NotFoundError
 from app.core.logging import audit_event
-from app.core.rate_limit import enforce_daily_ai_quota, enforce_rate_limit, resolve_client_ip
+from app.core.rate_limit import enforce_rate_limit, reserve_daily_ai_quota, resolve_client_ip
 from app.db.database import get_db
 from app.db.models.project import ResumeProject
 from app.db.models.user import User
@@ -38,20 +41,32 @@ async def get_owned_project_or_404(
     return project
 
 
-async def enforce_ai_guardrails(
+@asynccontextmanager
+async def ai_guardrails_context(
     request: Request,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> User:
-    """Enforce per-user rate limit and daily AI usage quota before LLM calls."""
+    *,
+    current_user: User,
+    db: AsyncSession,
+) -> AsyncIterator[User]:
+    """Enforce per-user rate limit and atomic daily AI quota reservation."""
     enforce_rate_limit(
         request,
         scope="ai",
         limit=settings.rate_limit_ai_per_minute,
         user_id=current_user.id,
     )
-    await enforce_daily_ai_quota(db, current_user.id)
-    return current_user
+    async with reserve_daily_ai_quota(db, current_user.id):
+        yield current_user
+
+
+async def enforce_ai_guardrails(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> AsyncIterator[User]:
+    """FastAPI dependency enforcing per-user rate limit and daily AI quota reservation."""
+    async with ai_guardrails_context(request, current_user=current_user, db=db) as user:
+        yield user
 
 
 def enforce_general_rate_limit(

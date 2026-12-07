@@ -22,6 +22,8 @@ from app.schemas.document import ProcessingMetadata
 
 _OCR_MIN_ALNUM_CHARS = 50
 _ROW_Y_TOLERANCE_PT = 3.5
+_MAX_PDF_PAGE_DIM_PT = 2000.0
+_MAX_OCR_PIXELS = 25_000_000
 
 
 @dataclass(frozen=True)
@@ -338,7 +340,11 @@ def _run_ocr_on_page(page: pymupdf.Page) -> str:
             retryable=False,
         )
     pytesseract.pytesseract.tesseract_cmd = tesseract_bin
-    pixmap = page.get_pixmap(dpi=300)
+    scale = 300.0 / 72.0
+    est_pixels = max(page.rect.width * scale, 1.0) * max(page.rect.height * scale, 1.0)
+    if est_pixels > _MAX_OCR_PIXELS:
+        scale *= (_MAX_OCR_PIXELS / est_pixels) ** 0.5
+    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale))  # type: ignore[no-untyped-call]
     image = Image.open(io.BytesIO(pixmap.tobytes("png")))  # type: ignore[no-untyped-call]
     try:
         return str(pytesseract.image_to_string(image, lang="eng")).strip()
@@ -438,6 +444,19 @@ def _extract_pdf(file_path: Path) -> ExtractionResult:
         warnings: list[str] = []
 
         for idx in range(page_count):
+            rect = doc[idx].rect
+            if (
+                rect.width <= 0
+                or rect.height <= 0
+                or rect.width > _MAX_PDF_PAGE_DIM_PT
+                or rect.height > _MAX_PDF_PAGE_DIM_PT
+            ):
+                raise AppError(
+                    code="INVALID_PDF_DIMENSIONS",
+                    message="Uploaded PDF page dimensions exceed allowed limits.",
+                    status_code=400,
+                    retryable=False,
+                )
             text = _extract_single_pdf_page(
                 file_path=file_path,
                 page=doc[idx],
