@@ -108,3 +108,57 @@ def test_redact_secrets_masks_jwts_and_passwords() -> None:
     redacted = redact_secrets(payload)
     assert redacted["password"] == "[REDACTED]"
     assert "eyJ" not in str(redacted["token"])
+
+
+def test_resolve_tesseract_cmd_windows_and_macos_fallbacks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services.documents import extractor
+
+    monkeypatch.setattr(extractor.shutil, "which", lambda _cmd: None)
+
+    win_exe = tmp_path / "Tesseract-OCR" / "tesseract.exe"
+    win_exe.parent.mkdir(parents=True)
+    win_exe.write_text("stub", encoding="utf-8")
+    monkeypatch.setenv("PROGRAMFILES", str(tmp_path))
+
+    assert extractor.resolve_tesseract_cmd("tesseract", platform="win32") == str(win_exe)
+    assert extractor.resolve_tesseract_cmd(str(win_exe), platform="linux") == str(win_exe)
+
+    brew_bin = tmp_path / "opt-homebrew" / "tesseract"
+    brew_bin.parent.mkdir(parents=True)
+    brew_bin.write_text("stub", encoding="utf-8")
+    monkeypatch.setattr(
+        extractor,
+        "_default_tesseract_candidates",
+        lambda sys_platform: [brew_bin] if sys_platform == "darwin" else [],
+    )
+    assert extractor.resolve_tesseract_cmd("tesseract", platform="darwin") == str(brew_bin)
+    assert extractor.resolve_tesseract_cmd("tesseract", platform="linux") is None
+
+
+def test_run_py_cross_platform_helpers(tmp_path: Path) -> None:
+    import importlib.util
+
+    run_py_path = Path(__file__).resolve().parents[2] / "run.py"
+    spec = importlib.util.spec_from_file_location("launcher_run", run_py_path)
+    assert spec is not None and spec.loader is not None
+    launcher = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(launcher)
+
+    assert launcher.venv_executable(tmp_path, "python", sys_platform="win32") == (
+        tmp_path / ".venv" / "Scripts" / "python.exe"
+    )
+    assert launcher.venv_executable(tmp_path, "python", sys_platform="linux") == (
+        tmp_path / ".venv" / "bin" / "python"
+    )
+    assert launcher.venv_executable(tmp_path, "python", sys_platform="darwin") == (
+        tmp_path / ".venv" / "bin" / "python"
+    )
+
+    darwin_env = launcher.build_backend_env({}, sys_platform="darwin")
+    assert darwin_env["DYLD_FALLBACK_LIBRARY_PATH"].startswith("/opt/homebrew/lib:/usr/local/lib")
+
+    linux_env = launcher.build_backend_env({}, sys_platform="linux")
+    assert "DYLD_FALLBACK_LIBRARY_PATH" not in linux_env

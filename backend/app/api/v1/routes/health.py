@@ -1,7 +1,5 @@
 """Health and system capabilities endpoint."""
 
-import shutil
-
 import spacy.util
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +10,7 @@ from app.core.errors import AppError
 from app.db.database import check_database_health, get_db
 from app.schemas.health import GeminiStatus, HealthResponse, SystemCapabilities
 from app.services.ai.model_config import ModelRegistry
+from app.services.documents.extractor import resolve_tesseract_cmd
 
 router = APIRouter(tags=["health"])
 
@@ -25,7 +24,7 @@ def _check_weasyprint_available() -> bool:
 
 
 def _check_tesseract_available() -> bool:
-    return shutil.which(settings.tesseract_cmd) is not None
+    return resolve_tesseract_cmd() is not None
 
 
 def _check_spacy_model_available() -> bool:
