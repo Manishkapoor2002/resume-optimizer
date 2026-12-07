@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class RegisterRequest(BaseModel):
@@ -11,6 +11,15 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     full_name: str = Field(..., min_length=1, max_length=120)
     password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_full_name(cls, value: str) -> str:
+        """Require a non-blank display name after trimming surrounding whitespace."""
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Full name is required.")
+        return cleaned
 
 
 class LoginRequest(BaseModel):

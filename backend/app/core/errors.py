@@ -3,6 +3,7 @@
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -243,13 +244,17 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def handle_validation_error(
         _request: Request, exc: RequestValidationError
     ) -> JSONResponse:
+        safe_errors = jsonable_encoder(
+            exc.errors(),
+            custom_encoder={Exception: str},
+        )
         return JSONResponse(
             status_code=422,
             content=build_error_payload(
                 code="VALIDATION_ERROR",
                 message="Request validation failed.",
                 retryable=False,
-                details={"errors": exc.errors()},
+                details={"errors": safe_errors},
             ),
         )
 

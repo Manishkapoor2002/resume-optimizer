@@ -41,7 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (email: string, fullName: string, password: string) => {
       const res = await apiClient.register({
         email,
-        full_name: fullName.trim() || undefined,
+        full_name: fullName.trim(),
         password,
       });
       setUser(res.user);

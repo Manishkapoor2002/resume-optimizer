@@ -222,7 +222,7 @@ export const apiClient = {
 
   async register(payload: {
     email: string;
-    full_name?: string;
+    full_name: string;
     password: string;
   }): Promise<AuthSessionResponse> {
     const res = await request<AuthSessionResponse>("/auth/register", {

@@ -11,8 +11,22 @@ describe("AuthPage", () => {
     vi.spyOn(apiClient, "getMe").mockRejectedValue(new Error("unauthenticated"));
   });
 
-  it("validates short passwords on registration and submits login cleanly", async () => {
+  it("requires full name and validates password length on registration, and submits login cleanly", async () => {
     const user = userEvent.setup();
+    const registerSpy = vi.spyOn(apiClient, "register").mockResolvedValue({
+      user: {
+        id: "user-2",
+        email: "alex@example.com",
+        full_name: "Alex Morgan",
+        role: "user",
+        is_active: true,
+        created_at: "2026-12-06T00:00:00Z",
+      },
+      access_token: "tok",
+      token_type: "bearer",
+      csrf_token: "csrf",
+      expires_at: "2026-12-06T01:00:00Z",
+    });
     const loginSpy = vi.spyOn(apiClient, "login").mockResolvedValue({
       user: {
         id: "user-1",
@@ -36,7 +50,16 @@ describe("AuthPage", () => {
 
     await user.click(screen.getByRole("button", { name: /^create account$/i }));
     await user.type(screen.getByLabelText(/email address/i), "alex@example.com");
-    await user.type(screen.getByLabelText(/password/i), "short");
+    await user.type(screen.getByLabelText(/password/i), "StrongPassword123!");
+    await user.click(screen.getByRole("button", { name: /^register account$/i }));
+
+    expect(await screen.findByText(/full name is required/i)).toBeInTheDocument();
+    expect(registerSpy).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText(/full name/i), "Alex Morgan");
+    const passwordInput = screen.getByLabelText(/password/i);
+    await user.clear(passwordInput);
+    await user.type(passwordInput, "short");
     await user.click(screen.getByRole("button", { name: /^register account$/i }));
 
     expect(
@@ -45,7 +68,6 @@ describe("AuthPage", () => {
 
     const signInTabs = screen.getAllByRole("button", { name: /^sign in$/i });
     await user.click(signInTabs[0]);
-    const passwordInput = screen.getByLabelText(/password/i);
     await user.clear(passwordInput);
     await user.type(passwordInput, "StrongPassword123!");
     await user.click(screen.getAllByRole("button", { name: /^sign in$/i })[1]);
