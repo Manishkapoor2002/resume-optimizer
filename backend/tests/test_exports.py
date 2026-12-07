@@ -474,8 +474,9 @@ def test_pdf_renders_clickable_safe_links_and_blocks_unsafe_schemes(tmp_path: Pa
     html = render_resume_html(resume, template_id="classic_professional")
     assert 'href="mailto:alex@example.com"' in html
     assert 'href="https://www.linkedin.com/in/alex-rivera/"' in html
-    assert ">linkedin.com/in/alex-rivera</a>" in html
+    assert ">LinkedIn</a>" in html
     assert 'href="https://github.com/alexrivera"' in html
+    assert ">GitHub</a>" in html
     assert 'href="https://github.com/alexrivera/openresume"' in html
     assert 'href="javascript:' not in html.lower()
 
@@ -495,3 +496,57 @@ def test_pdf_renders_clickable_safe_links_and_blocks_unsafe_schemes(tmp_path: Pa
     assert "https://www.linkedin.com/in/alex-rivera/" in uris
     assert "https://github.com/alexrivera" in uris
     assert "https://github.com/alexrivera/openresume" in uris
+
+
+def test_contact_links_deduplicate_and_embed_hyperlinks_in_md_and_html() -> None:
+    from app.schemas.document import ContactInfo, ParsedResume
+    from app.services.pdf_generator import render_resume_html
+    from app.services.resume_markdown import markdown_to_structured, structured_to_markdown
+
+    resume = ParsedResume(
+        contact=ContactInfo(
+            full_name="Manish Kapoor",
+            email="kapoor.manish200@gmail.com",
+            phone="+91 85100 04631",
+            location="Delhi, India",
+            linkedin="linkedin.com/in/manish-kapoor-04a423212",
+            github="github.com/Manishkapoor2002",
+            portfolio="https://www.linkedin.com/in/manish-kapoor-04a423212/",
+            other_links=[
+                "https://www.linkedin.com/in/manish-kapoor-04a423212/",
+                "https://github.com/Manishkapoor2002",
+                "https://learn.microsoft.com/en-us/users/manishkapoor-5477/credentials/6aa6393e641071b3",
+                "https://learn.microsoft.com/en-us/users/manishkapoor-5477/credentials/6ac0fe19d011b2b4",
+                "https://www.credly.com/badges/65d10f7c-69e8-436e-a867-fdb344383fcb/public_url",
+            ],
+        ),
+        professional_summary="Cloud engineer.",
+    )
+
+    md = structured_to_markdown(resume)
+    assert "[kapoor.manish200@gmail.com](mailto:kapoor.manish200@gmail.com)" in md
+    assert "[LinkedIn](https://linkedin.com/in/manish-kapoor-04a423212)" in md
+    assert "[GitHub](https://github.com/Manishkapoor2002)" in md
+    assert "[Microsoft Learn](https://learn.microsoft.com/" in md
+    assert "[Microsoft Learn (2)](https://learn.microsoft.com/" in md
+    assert "[Credly](https://www.credly.com/" in md
+    assert "Portfolio:" not in md
+    assert "Email:" not in md
+    assert md.count("manish-kapoor-04a423212") == 1
+    assert md.count("Manishkapoor2002") == 1
+
+    round_tripped = markdown_to_structured(md)
+    assert round_tripped.contact.email == "kapoor.manish200@gmail.com"
+    assert round_tripped.contact.phone == "+91 85100 04631"
+    assert round_tripped.contact.location == "Delhi, India"
+    assert round_tripped.contact.linkedin == "https://linkedin.com/in/manish-kapoor-04a423212"
+    assert round_tripped.contact.github == "https://github.com/Manishkapoor2002"
+    assert len(round_tripped.contact.other_links) == 3
+
+    html = render_resume_html(resume, template_id="modern_technical", ats_mode=False)
+    assert ">LinkedIn</a>" in html
+    assert ">GitHub</a>" in html
+    assert ">Microsoft Learn</a>" in html
+    assert ">Microsoft Learn (2)</a>" in html
+    assert ">Credly</a>" in html
+    assert html.count("manish-kapoor-04a423212") == 1

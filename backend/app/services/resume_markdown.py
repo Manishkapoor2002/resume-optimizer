@@ -19,6 +19,7 @@ from app.services.resume_formatting import (
     CANONICAL_SECTION_TITLES,
     format_ats_date,
     format_ats_date_range,
+    format_contact_entries,
     format_freeform_date_range,
 )
 
@@ -191,16 +192,12 @@ def _render_additional_md(sections: list[AdditionalSection]) -> list[str]:
 
 
 def _format_contact_parts(contact: ContactInfo) -> list[str]:
-    pairs = [
-        ("Email", contact.email),
-        ("Phone", contact.phone),
-        ("Location", contact.location),
-        ("LinkedIn", contact.linkedin),
-        ("GitHub", contact.github),
-        ("Portfolio", contact.portfolio),
-    ]
-    parts = [f"{label}: {val}" for label, val in pairs if val]
-    parts.extend(link.strip() for link in contact.other_links if link.strip())
+    parts: list[str] = []
+    for entry in format_contact_entries(contact):
+        if entry.href:
+            parts.append(f"[{entry.label}]({entry.href})")
+        else:
+            parts.append(entry.label)
     return parts
 
 
@@ -325,19 +322,59 @@ def _extract_bullets(lines: list[str]) -> list[str]:
     ]
 
 
+_MD_LINK_RE = re.compile(r"^\[([^\]]+)\]\(([^)]+)\)$")
+_PHONE_PART_RE = re.compile(r"^[\d\s+().-]{7,}$")
+
+
+def _apply_md_link_part(updated: ContactInfo, label: str, target: str) -> None:
+    lower_target = target.lower()
+    if lower_target.startswith("mailto:"):
+        updated.email = target[7:].strip() or updated.email
+        return
+    if "linkedin.com" in lower_target:
+        updated.linkedin = target
+        return
+    if "github.com" in lower_target:
+        updated.github = target
+        return
+    if label.strip().lower() == "portfolio":
+        updated.portfolio = target
+        return
+    if target not in updated.other_links:
+        updated.other_links.append(target)
+
+
+_CONTACT_FIELD_MAP = {"email", "phone", "location", "linkedin", "github", "portfolio"}
+
+
+def _apply_contact_part(updated: ContactInfo, part: str) -> None:
+    md_match = _MD_LINK_RE.match(part)
+    if md_match:
+        _apply_md_link_part(updated, md_match.group(1), md_match.group(2).strip())
+        return
+    if ":" in part and not part.lower().startswith(("http://", "https://")):
+        label, val = [x.strip() for x in part.split(":", 1)]
+        key = label.lower()
+        if key in _CONTACT_FIELD_MAP:
+            setattr(updated, key, val or None)
+        elif val and val not in updated.other_links:
+            updated.other_links.append(part)
+        return
+    if "@" in part:
+        updated.email = part
+    elif _PHONE_PART_RE.match(part):
+        updated.phone = part
+    elif part.lower().startswith(("http://", "https://")):
+        if part not in updated.other_links:
+            updated.other_links.append(part)
+    elif not updated.location:
+        updated.location = part
+
+
 def _parse_contact_line(line: str, base: ContactInfo) -> ContactInfo:
     updated = base.model_copy()
-    field_map = {"email", "phone", "location", "linkedin", "github", "portfolio"}
     for part in [p.strip() for p in line.split("|") if p.strip()]:
-        if ":" in part:
-            label, val = [x.strip() for x in part.split(":", 1)]
-            key = label.lower()
-            if key in field_map:
-                setattr(updated, key, val or None)
-            elif val:
-                updated.other_links.append(part)
-        elif "@" in part:
-            updated.email = part
+        _apply_contact_part(updated, part)
     return updated
 
 

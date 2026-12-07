@@ -174,25 +174,52 @@ def format_link_label(raw: str) -> str:
     return cleaned.rstrip("/")
 
 
+_HOST_LABELS: tuple[tuple[str, str], ...] = (
+    ("linkedin.com", "LinkedIn"),
+    ("github.com", "GitHub"),
+    ("learn.microsoft.com", "Microsoft Learn"),
+    ("credly.com", "Credly"),
+    ("leetcode.com", "LeetCode"),
+    ("hackerrank.com", "HackerRank"),
+    ("kaggle.com", "Kaggle"),
+    ("medium.com", "Medium"),
+    ("stackoverflow.com", "Stack Overflow"),
+    ("scholar.google.com", "Google Scholar"),
+    ("orcid.org", "ORCID"),
+    ("behance.net", "Behance"),
+    ("dribbble.com", "Dribbble"),
+)
+
+
+def _normalize_url_key(raw: str) -> str:
+    """Return a canonical lowercase key for deduplicating URLs."""
+    return format_link_label(raw).lower()
+
+
+def friendly_link_label(raw: str, preferred: str | None = None) -> str:
+    """Return a clean human-readable anchor label for a resume URL."""
+    href = sanitize_link_url(raw)
+    if not href:
+        return raw.strip()
+    host = (urlsplit(href).hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    for domain, label in _HOST_LABELS:
+        if host == domain or host.endswith(f".{domain}"):
+            return label
+    if preferred:
+        return preferred
+    return host or format_link_label(raw)
+
+
 def format_contact_values(contact: ContactInfo) -> list[str]:
-    """Return non-empty contact display values in logical top-of-document reading order."""
-    raw_fields = [
-        contact.email,
-        contact.phone,
-        contact.location,
-        contact.linkedin,
-        contact.github,
-        contact.portfolio,
-        *contact.other_links,
-    ]
-    return [item.strip() for item in raw_fields if item and item.strip()]
+    """Return non-empty deduplicated contact display values in reading order."""
+    return [entry.label for entry in format_contact_entries(contact)]
 
 
 def format_contact_entries(contact: ContactInfo) -> list[ContactLinkItem]:
-    """Return ordered contact items with validated clickable hrefs where applicable."""
+    """Return ordered, deduplicated contact items with validated clickable hrefs."""
     entries: list[ContactLinkItem] = []
-    if contact.phone and contact.phone.strip():
-        entries.append(ContactLinkItem(label=contact.phone.strip()))
     if contact.email and contact.email.strip():
         email_val = contact.email.strip()
         entries.append(
@@ -201,18 +228,33 @@ def format_contact_entries(contact: ContactInfo) -> list[ContactLinkItem]:
                 href=sanitize_link_url(email_val, allow_mailto=True),
             )
         )
+    if contact.phone and contact.phone.strip():
+        entries.append(ContactLinkItem(label=contact.phone.strip()))
     if contact.location and contact.location.strip():
         entries.append(ContactLinkItem(label=contact.location.strip()))
-    for url_val in (contact.linkedin, contact.github, contact.portfolio, *contact.other_links):
-        if url_val and url_val.strip():
-            raw = url_val.strip()
-            href = sanitize_link_url(raw)
-            entries.append(
-                ContactLinkItem(
-                    label=format_link_label(raw) if href else raw,
-                    href=href,
-                )
-            )
+
+    seen_urls: set[str] = set()
+    label_counts: dict[str, int] = {}
+    link_candidates: list[tuple[str | None, str | None]] = [
+        (contact.linkedin, "LinkedIn"),
+        (contact.github, "GitHub"),
+        (contact.portfolio, "Portfolio"),
+        *((u, None) for u in contact.other_links),
+    ]
+    for url_val, preferred in link_candidates:
+        if not url_val or not url_val.strip():
+            continue
+        raw = url_val.strip()
+        key = _normalize_url_key(raw)
+        if not key or key in seen_urls:
+            continue
+        seen_urls.add(key)
+        href = sanitize_link_url(raw)
+        base_label = friendly_link_label(raw, preferred=preferred) if href else raw
+        count = label_counts.get(base_label, 0) + 1
+        label_counts[base_label] = count
+        display_label = base_label if count == 1 else f"{base_label} ({count})"
+        entries.append(ContactLinkItem(label=display_label, href=href))
     return entries
 
 
