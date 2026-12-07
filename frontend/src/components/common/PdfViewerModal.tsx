@@ -36,7 +36,7 @@ export function PdfViewerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-slate-950/70 p-3 backdrop-blur-lg transition-opacity duration-200 sm:p-5"
+      className="fixed inset-0 z-50 flex flex-col bg-slate-950/70 p-0 backdrop-blur-lg transition-opacity duration-200 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -46,9 +46,9 @@ export function PdfViewerModal({
         }
       }}
     >
-      <div className="glass-elevated flex h-full w-full flex-col overflow-hidden rounded-[26px] p-3 sm:p-4 motion-safe:animate-sheet-in">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
-          <div className="min-w-0">
+      <div className="glass-elevated pt-safe pb-safe flex h-full w-full flex-col overflow-hidden rounded-none p-3 sm:rounded-[26px] sm:p-4 motion-safe:animate-sheet-in">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3 sm:gap-3">
+          <div className="min-w-0 flex-1">
             <h2 className="truncate font-display text-base font-semibold text-foreground sm:text-lg">
               {title}
             </h2>
@@ -56,7 +56,7 @@ export function PdfViewerModal({
               <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
             ) : null}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             {downloadUrl ? (
               <a
                 href={downloadUrl}

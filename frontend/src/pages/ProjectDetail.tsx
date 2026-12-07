@@ -778,7 +778,7 @@ export function ProjectDetail() {
         <nav
           aria-label="Workspace sections"
           role="tablist"
-          className="glass-surface flex flex-wrap items-center gap-1.5 rounded-2xl p-2 sm:rounded-full"
+          className="glass-surface no-scrollbar flex snap-x snap-mandatory items-center gap-1.5 overflow-x-auto rounded-full p-1.5 sm:flex-wrap sm:overflow-visible sm:p-2"
         >
           {WORKSPACE_SECTIONS.map((section, idx) => {
             const isSelected = !showReplaceUpload && activeSection === section.id;
@@ -791,7 +791,7 @@ export function ProjectDetail() {
                 aria-selected={isSelected}
                 onClick={() => openSection(section.id)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-[transform,background-color,color,box-shadow] duration-200 ease-apple-spring active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
+                  "inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium transition-[transform,background-color,color,box-shadow] duration-200 ease-apple-spring active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 sm:py-1.5",
                   isSelected
                     ? "bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_12px_-4px_hsl(var(--primary)/0.5)]"
                     : "text-muted-foreground hover:bg-white/60 hover:text-foreground dark:hover:bg-white/[0.08]"

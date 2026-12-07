@@ -154,15 +154,15 @@ export function AppShell({ health, children }: AppShellProps) {
         </div>
 
         {/* Mobile Floating Glass Header */}
-        <header className="glass-surface sticky top-0 z-30 flex h-16 items-center justify-between rounded-b-2xl border-t-0 px-4 md:hidden">
+        <header className="glass-surface pt-safe sticky top-0 z-30 flex min-h-[4rem] items-center justify-between rounded-b-2xl border-t-0 px-4 md:hidden">
           <Link
             to="/"
-            className="flex items-center gap-2.5 font-display text-sm font-semibold tracking-tight text-foreground"
+            className="flex min-w-0 items-center gap-2.5 font-display text-sm font-semibold tracking-tight text-foreground"
           >
             <BrandMark />
-            <span>Resume Optimizer</span>
+            <span className="truncate">Resume Optimizer</span>
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {themeCtx ? (
               <AppearanceToggle isDark={isDark} onToggle={themeCtx.toggleTheme} compact />
             ) : null}
@@ -170,7 +170,8 @@ export function AppShell({ health, children }: AppShellProps) {
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label="Toggle navigation"
-              className="glass-subtle rounded-full p-2 text-muted-foreground transition-transform duration-150 ease-apple-spring hover:text-foreground active:scale-95"
+              aria-expanded={mobileMenuOpen}
+              className="glass-subtle flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-transform duration-150 ease-apple-spring hover:text-foreground active:scale-95"
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -193,7 +194,7 @@ export function AppShell({ health, children }: AppShellProps) {
                     onClick={() => setMobileMenuOpen(false)}
                     className={({ isActive }) =>
                       cn(
-                        "flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
+                        "flex min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
                         isActive ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground"
                       )
                     }
@@ -209,7 +210,39 @@ export function AppShell({ health, children }: AppShellProps) {
 
         <SystemStatusBanner health={health} />
 
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-7 md:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-24 pt-5 sm:py-7 md:px-8 md:pb-8">
+          {children}
+        </main>
+
+        {/* Smartphone Floating Liquid Glass Bottom Tab Bar */}
+        <nav
+          aria-label="Mobile bottom navigation"
+          className="bottom-safe fixed inset-x-3 z-40 md:hidden"
+        >
+          <div className="glass-elevated mx-auto grid max-w-md grid-cols-2 gap-1.5 rounded-full p-1.5">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === "/"}
+                  className={({ isActive }) =>
+                    cn(
+                      "flex min-h-[44px] items-center justify-center gap-2 rounded-full px-3 py-2 text-xs font-semibold transition-[transform,background-color,color,box-shadow] duration-200 ease-apple-spring active:scale-[0.97]",
+                      isActive
+                        ? "bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_12px_-4px_hsl(var(--primary)/0.5)]"
+                        : "text-muted-foreground hover:text-foreground"
+                    )
+                  }
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{item.label}</span>
+                </NavLink>
+              );
+            })}
+          </div>
+        </nav>
       </div>
     </div>
   );

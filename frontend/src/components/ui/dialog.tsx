@@ -25,7 +25,7 @@ export function Dialog({ open, onClose, title, description, children }: DialogPr
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4 backdrop-blur-md transition-opacity duration-200 dark:bg-black/55"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/30 p-0 backdrop-blur-md transition-opacity duration-200 dark:bg-black/55 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="dialog-title"
@@ -35,7 +35,11 @@ export function Dialog({ open, onClose, title, description, children }: DialogPr
         }
       }}
     >
-      <div className="glass-elevated max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-[28px] p-6 sm:p-7 motion-safe:animate-sheet-in">
+      <div className="glass-elevated pb-safe max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] p-5 sm:max-h-[90dvh] sm:rounded-[28px] sm:p-7 motion-safe:animate-sheet-in">
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-3 h-1 w-10 rounded-full bg-border sm:hidden"
+        />
         <div className="mb-5 flex items-start justify-between gap-4 border-b border-border/60 pb-4">
           <div>
             <h2 id="dialog-title" className="font-display text-lg font-semibold text-foreground">
