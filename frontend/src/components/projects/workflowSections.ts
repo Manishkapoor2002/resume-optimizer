@@ -1,50 +1,66 @@
 import type { WorkflowStage } from "@/types/api";
 
-export type WorkspaceSectionId =
-  | "review"
-  | "analysis"
-  | "scoring"
-  | "feedback"
-  | "jobs"
-  | "rewrite"
-  | "export"
-  | "evaluation";
+export type WorkspaceSectionId = "resume" | "audit" | "tailor" | "rewrite" | "export";
+
+export type AuditSubTab = "analysis" | "scoring";
+export type TailorSubTab = "feedback" | "jobs";
 
 export interface WorkspaceSectionDef {
   id: WorkspaceSectionId;
+  stepNumber: string;
   label: string;
-  stageKey: WorkflowStage;
-  optional?: boolean;
+  subtitle: string;
   nextCta?: string;
 }
 
 export const WORKSPACE_SECTIONS: readonly WorkspaceSectionDef[] = [
-  { id: "review", label: "Review & Parse", stageKey: "parsed", nextCta: "Continue to Analysis" },
-  { id: "analysis", label: "Analysis", stageKey: "analyzed", nextCta: "Continue to Score" },
-  { id: "scoring", label: "Score", stageKey: "scored", nextCta: "Continue to Feedback" },
-  { id: "feedback", label: "Feedback", stageKey: "feedback", nextCta: "Continue to Job Match" },
   {
-    id: "jobs",
-    label: "Job Match",
-    stageKey: "jd_matched",
-    optional: true,
+    id: "resume",
+    stepNumber: "01",
+    label: "Resume",
+    subtitle: "Upload & edit profile",
+    nextCta: "Continue to Audit",
+  },
+  {
+    id: "audit",
+    stepNumber: "02",
+    label: "Audit",
+    subtitle: "Analysis & ATS score",
+    nextCta: "Continue to Tailor",
+  },
+  {
+    id: "tailor",
+    stepNumber: "03",
+    label: "Tailor",
+    subtitle: "Feedback & optional JD",
     nextCta: "Continue to Rewrite",
   },
-  { id: "rewrite", label: "Rewrite", stageKey: "rewritten", nextCta: "Continue to Export PDF" },
-  { id: "export", label: "Export PDF", stageKey: "exported", nextCta: "Continue to Final Eval" },
-  { id: "evaluation", label: "Final Eval", stageKey: "evaluated" },
+  {
+    id: "rewrite",
+    stepNumber: "04",
+    label: "Rewrite",
+    subtitle: "Edit & approve draft",
+    nextCta: "Continue to Export",
+  },
+  {
+    id: "export",
+    stepNumber: "05",
+    label: "Export",
+    subtitle: "Templates, PDF & QA",
+  },
 ];
 
 const STAGE_TO_SECTION: Partial<Record<WorkflowStage, WorkspaceSectionId>> = {
-  uploaded: "review",
-  parsed: "review",
-  analyzed: "analysis",
-  scored: "scoring",
-  feedback: "feedback",
-  jd_matched: "jobs",
+  created: "resume",
+  uploaded: "resume",
+  parsed: "resume",
+  analyzed: "audit",
+  scored: "audit",
+  feedback: "tailor",
+  jd_matched: "tailor",
   rewritten: "rewrite",
   exported: "export",
-  evaluated: "evaluation",
+  evaluated: "export",
 };
 
 export function sectionForStage(stage: WorkflowStage): WorkspaceSectionId | null {
@@ -52,5 +68,5 @@ export function sectionForStage(stage: WorkflowStage): WorkspaceSectionId | null
 }
 
 export function defaultSectionForStage(stage: WorkflowStage): WorkspaceSectionId {
-  return STAGE_TO_SECTION[stage] ?? "review";
+  return STAGE_TO_SECTION[stage] ?? "resume";
 }

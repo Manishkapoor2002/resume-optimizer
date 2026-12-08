@@ -12,6 +12,8 @@ import { JobMatchingWorkspace } from "@/components/jobs/JobMatchingWorkspace";
 import {
   WORKSPACE_SECTIONS,
   defaultSectionForStage,
+  type AuditSubTab,
+  type TailorSubTab,
   type WorkspaceSectionId,
 } from "@/components/projects/workflowSections";
 import { WorkflowStepper } from "@/components/projects/WorkflowStepper";
@@ -93,7 +95,9 @@ export function ProjectDetail() {
   const [savingParsed, setSavingParsed] = React.useState(false);
   const [saveMessage, setSaveMessage] = React.useState<string | null>(null);
   const [showReplaceUpload, setShowReplaceUpload] = React.useState(false);
-  const [activeSection, setActiveSection] = React.useState<WorkspaceSectionId>("review");
+  const [activeSection, setActiveSection] = React.useState<WorkspaceSectionId>("resume");
+  const [auditSubTab, setAuditSubTab] = React.useState<AuditSubTab>("analysis");
+  const [tailorSubTab, setTailorSubTab] = React.useState<TailorSubTab>("feedback");
 
   const openSection = React.useCallback((nextSection: WorkspaceSectionId) => {
     setShowReplaceUpload(false);
@@ -126,6 +130,16 @@ export function ProjectDetail() {
       const projData = await apiClient.getProject(projectId);
       setProject(projData);
       setActiveSection(defaultSectionForStage(projData.current_stage));
+      if (projData.current_stage === "scored") {
+        setAuditSubTab("scoring");
+      } else if (projData.current_stage === "analyzed") {
+        setAuditSubTab("analysis");
+      }
+      if (projData.current_stage === "jd_matched") {
+        setTailorSubTab("jobs");
+      } else if (projData.current_stage === "feedback") {
+        setTailorSubTab("feedback");
+      }
 
       try {
         setDocument(await apiClient.getResume(projectId));
@@ -400,7 +414,7 @@ export function ProjectDetail() {
   const handleUploaded = async (doc: ResumeDocument) => {
     setDocument(doc);
     setShowReplaceUpload(false);
-    setActiveSection("review");
+    setActiveSection("resume");
     setSaveMessage("Resume uploaded and initial text extracted.");
     if (project) {
       setProject(await apiClient.getProject(project.id));
@@ -717,16 +731,34 @@ export function ProjectDetail() {
       ? WORKSPACE_SECTIONS[safeSectionIndex + 1]
       : null;
 
-  const isSectionCompleted = (sectionId: WorkspaceSectionId): boolean => {
-    if (sectionId === "review") return Boolean(document?.parsed_json);
-    if (sectionId === "analysis") return Boolean(analysis);
-    if (sectionId === "scoring") return Boolean(score);
-    if (sectionId === "feedback") return Boolean(feedback);
-    if (sectionId === "jobs") return jobs.some((j) => j.alignment_score !== null);
-    if (sectionId === "rewrite") return versions.length > 0;
-    if (sectionId === "export") return exportsList.length > 0;
-    if (sectionId === "evaluation") return evaluations.length > 0;
-    return false;
+  const hasApprovedVersion = versions.some((v) => v.approval_status === "approved");
+  const hasDraftOnly = versions.length > 0 && !hasApprovedVersion;
+  const completedPhases: Partial<Record<WorkspaceSectionId, boolean>> = {
+    resume: Boolean(document?.parsed_json),
+    audit: Boolean(analysis) && Boolean(score),
+    tailor: Boolean(feedback) || jobs.some((j) => j.alignment_score !== null),
+    rewrite: hasApprovedVersion,
+    export: exportsList.length > 0,
+  };
+
+  const phaseGuidance: Record<WorkspaceSectionId, string> = {
+    resume: "Verify your extracted resume details or normalize with AI before running the audit.",
+    audit:
+      !analysis
+        ? "Run Analysis first to inspect gaps and strengths, then switch to ATS Score."
+        : !score
+          ? "Analysis complete — switch to ATS Score to get your deterministic + rubric score."
+          : "Audit complete. Continue to Tailor to improve weak spots or match a job.",
+    tailor:
+      "Answer AI feedback questions to strengthen your bullets, or optionally match a target job description.",
+    rewrite:
+      versions.length === 0
+        ? "Generate your rewritten resume version, edit if needed, then approve it for export."
+        : hasDraftOnly
+          ? "Review your latest draft and click Approve Resume for PDF Export to unlock PDF generation."
+          : "Version approved! Continue to Export to pick an ATS template and download your PDF.",
+    export:
+      "Pick an ATS-safe template, customize section order, preview Visual & ATS Text, and run Final Verification.",
   };
 
   return (
@@ -778,46 +810,12 @@ export function ProjectDetail() {
         currentStage={project.current_stage}
         isAnalysisStale={project.is_analysis_stale}
         isScoreStale={project.is_score_stale}
+        hasDraftOnly={hasDraftOnly}
         activeSection={showReplaceUpload || !document ? "upload" : activeSection}
         hasDocument={Boolean(document?.parsed_json)}
+        completedPhases={completedPhases}
         onSelectSection={handleSelectStepperTarget}
       />
-
-      {document && document.parsed_json ? (
-        <nav
-          aria-label="Workspace sections"
-          role="tablist"
-          className="glass-surface no-scrollbar flex snap-x snap-mandatory items-center gap-1.5 overflow-x-auto rounded-full p-1.5 sm:flex-wrap sm:overflow-visible sm:p-2"
-        >
-          {WORKSPACE_SECTIONS.map((section, idx) => {
-            const isSelected = !showReplaceUpload && activeSection === section.id;
-            const completed = isSectionCompleted(section.id);
-            return (
-              <button
-                key={section.id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => openSection(section.id)}
-                className={cn(
-                  "inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium transition-[transform,background-color,color,box-shadow] duration-200 ease-apple-spring active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 sm:py-1.5",
-                  isSelected
-                    ? "bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_12px_-4px_hsl(var(--primary)/0.5)]"
-                    : "text-muted-foreground hover:bg-white/60 hover:text-foreground dark:hover:bg-white/[0.08]"
-                )}
-              >
-                <span className="font-mono text-[10px] opacity-75">
-                  {String(idx + 1).padStart(2, "0")}
-                </span>
-                <span>{section.label}</span>
-                {completed && !isSelected ? (
-                  <CheckCircle2 className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
-                ) : null}
-              </button>
-            );
-          })}
-        </nav>
-      ) : null}
 
       {actionError ? (
         <ErrorBanner
@@ -875,90 +873,187 @@ export function ProjectDetail() {
           aria-label={currentSection.label}
           className="space-y-6 motion-safe:animate-fade-up"
         >
-          {activeSection === "review" ? (
-            <div id="review-workspace" className="grid gap-6 lg:grid-cols-2">
-              <ResumePreviewPane projectId={project.id} document={document} />
-              <ParsedResumeEditor
-                initialData={document.parsed_json}
-                aiNormalized={Boolean(document.processing_metadata?.ai_normalized)}
-                saving={savingParsed}
-                parsingAi={parsingAi}
-                onSave={handleSaveParsed}
-                onRunAiParse={() =>
-                  requirePrivacyThen({ type: "parse" }, () => executeAiParse(project.id))
-                }
-              />
+          <div className="glass-subtle flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/60 px-4 py-2.5 text-xs text-muted-foreground">
+            <span>
+              <strong className="font-semibold text-foreground">
+                {currentSection.stepNumber}. {currentSection.label}:
+              </strong>{" "}
+              {phaseGuidance[activeSection]}
+            </span>
+          </div>
+
+          {activeSection === "resume" ? (
+            <div id="review-workspace" className="grid gap-6 lg:grid-cols-12">
+              <div className="lg:col-span-5 lg:sticky lg:top-20 lg:self-start">
+                <ResumePreviewPane projectId={project.id} document={document} />
+              </div>
+              <div className="lg:col-span-7">
+                <ParsedResumeEditor
+                  initialData={document.parsed_json}
+                  aiNormalized={Boolean(document.processing_metadata?.ai_normalized)}
+                  saving={savingParsed}
+                  parsingAi={parsingAi}
+                  onSave={handleSaveParsed}
+                  onRunAiParse={() =>
+                    requirePrivacyThen({ type: "parse" }, () => executeAiParse(project.id))
+                  }
+                />
+              </div>
             </div>
           ) : null}
 
-          {activeSection === "analysis" ? (
-            <div id="analysis-workspace">
-              <AnalysisDashboard
-                analysis={analysis}
-                initialTargetRole={project.target_role}
-                initialTargetSeniority={project.target_seniority}
-                running={runningAnalysis}
-                onRunAnalysis={(targetRole, targetSeniority) =>
-                  requirePrivacyThen(
-                    { type: "analysis", targetRole, targetSeniority },
-                    () => executeAnalysis(project.id, targetRole, targetSeniority)
-                  )
-                }
-              />
+          {activeSection === "audit" ? (
+            <div id="audit-workspace" className="space-y-4">
+              <div
+                role="tablist"
+                aria-label="Audit views"
+                className="glass-surface inline-flex flex-wrap items-center gap-1 rounded-full p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={auditSubTab === "analysis"}
+                  onClick={() => setAuditSubTab("analysis")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors",
+                    auditSubTab === "analysis"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <span>Findings & Analysis</span>
+                  {analysis ? (
+                    <CheckCircle2 className="h-3 w-3 opacity-85" />
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={auditSubTab === "scoring"}
+                  onClick={() => setAuditSubTab("scoring")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors",
+                    auditSubTab === "scoring"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <span>ATS Score</span>
+                  {score ? (
+                    <span className="font-mono text-[10px] opacity-85">
+                      ({Math.round(score.overall_score)}/100)
+                    </span>
+                  ) : null}
+                </button>
+              </div>
+
+              {auditSubTab === "analysis" ? (
+                <div id="analysis-workspace">
+                  <AnalysisDashboard
+                    analysis={analysis}
+                    initialTargetRole={project.target_role}
+                    initialTargetSeniority={project.target_seniority}
+                    running={runningAnalysis}
+                    onRunAnalysis={(targetRole, targetSeniority) =>
+                      requirePrivacyThen(
+                        { type: "analysis", targetRole, targetSeniority },
+                        () => executeAnalysis(project.id, targetRole, targetSeniority)
+                      )
+                    }
+                  />
+                </div>
+              ) : (
+                <div id="scoring-workspace">
+                  <ScoringDashboard
+                    score={score}
+                    running={runningScoring}
+                    onRunScoring={() =>
+                      requirePrivacyThen({ type: "scoring" }, () => executeScoring(project.id))
+                    }
+                  />
+                </div>
+              )}
             </div>
           ) : null}
 
-          {activeSection === "scoring" ? (
-            <div id="scoring-workspace">
-              <ScoringDashboard
-                score={score}
-                running={runningScoring}
-                onRunScoring={() =>
-                  requirePrivacyThen({ type: "scoring" }, () => executeScoring(project.id))
-                }
-              />
-            </div>
-          ) : null}
+          {activeSection === "tailor" ? (
+            <div id="tailor-workspace" className="space-y-4">
+              <div
+                role="tablist"
+                aria-label="Tailor views"
+                className="glass-surface inline-flex flex-wrap items-center gap-1 rounded-full p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tailorSubTab === "feedback"}
+                  onClick={() => setTailorSubTab("feedback")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors",
+                    tailorSubTab === "feedback"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <span>AI Feedback & Q&A</span>
+                  {feedback ? <CheckCircle2 className="h-3 w-3 opacity-85" /> : null}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tailorSubTab === "jobs"}
+                  onClick={() => setTailorSubTab("jobs")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors",
+                    tailorSubTab === "jobs"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <span>Job Match</span>
+                  <span className="text-[10px] opacity-75">(Optional)</span>
+                </button>
+              </div>
 
-          {activeSection === "feedback" ? (
-            <div id="feedback-workspace">
-              <FeedbackWorkspace
-                feedback={feedback}
-                busy={feedbackBusy}
-                onGenerateQuestions={(followUp) =>
-                  requirePrivacyThen(
-                    { type: "feedback_questions", followUp },
-                    () => executeFeedbackQuestions(project.id, followUp)
-                  )
-                }
-                onSaveAnswers={handleSaveAnswers}
-                onGenerateProposals={() =>
-                  requirePrivacyThen(
-                    { type: "feedback_proposals" },
-                    () => executeFeedbackProposals(project.id)
-                  )
-                }
-                onSaveDecisions={handleSaveProposalDecisions}
-              />
-            </div>
-          ) : null}
-
-          {activeSection === "jobs" ? (
-            <div id="jobs-workspace">
-              <JobMatchingWorkspace
-                jobs={jobs}
-                busy={jobsBusy}
-                onCreatePastedJob={handleCreatePastedJob}
-                onUploadJobFile={handleUploadJobFile}
-                onAnalyzeJob={(jobId) =>
-                  requirePrivacyThen(
-                    { type: "job_analyze", jobId },
-                    () => executeJobAnalyze(project.id, jobId)
-                  )
-                }
-                onSaveConfirmations={handleSaveJobConfirmations}
-                onDeleteJob={handleDeleteJob}
-              />
+              {tailorSubTab === "feedback" ? (
+                <div id="feedback-workspace">
+                  <FeedbackWorkspace
+                    feedback={feedback}
+                    busy={feedbackBusy}
+                    onGenerateQuestions={(followUp) =>
+                      requirePrivacyThen(
+                        { type: "feedback_questions", followUp },
+                        () => executeFeedbackQuestions(project.id, followUp)
+                      )
+                    }
+                    onSaveAnswers={handleSaveAnswers}
+                    onGenerateProposals={() =>
+                      requirePrivacyThen(
+                        { type: "feedback_proposals" },
+                        () => executeFeedbackProposals(project.id)
+                      )
+                    }
+                    onSaveDecisions={handleSaveProposalDecisions}
+                  />
+                </div>
+              ) : (
+                <div id="jobs-workspace">
+                  <JobMatchingWorkspace
+                    jobs={jobs}
+                    busy={jobsBusy}
+                    onCreatePastedJob={handleCreatePastedJob}
+                    onUploadJobFile={handleUploadJobFile}
+                    onAnalyzeJob={(jobId) =>
+                      requirePrivacyThen(
+                        { type: "job_analyze", jobId },
+                        () => executeJobAnalyze(project.id, jobId)
+                      )
+                    }
+                    onSaveConfirmations={handleSaveJobConfirmations}
+                    onDeleteJob={handleDeleteJob}
+                  />
+                </div>
+              )}
             </div>
           ) : null}
 
@@ -989,7 +1084,7 @@ export function ProjectDetail() {
           ) : null}
 
           {activeSection === "export" ? (
-            <div id="export-workspace">
+            <div id="export-workspace" className="space-y-6">
               <ExportWorkspace
                 projectId={project.id}
                 versions={versions}
@@ -1000,12 +1095,9 @@ export function ProjectDetail() {
                 previewPlainText={previewPlainText}
                 onPreviewHtml={handlePreviewExportHtml}
                 onGeneratePdf={handleGeneratePdfExport}
+                onGoToRewrite={() => openSection("rewrite")}
+                onApproveVersion={handleApproveVersion}
               />
-            </div>
-          ) : null}
-
-          {activeSection === "evaluation" ? (
-            <div id="evaluation-workspace">
               <FinalEvaluationDashboard
                 exportsList={exportsList}
                 evaluations={evaluations}
@@ -1048,12 +1140,6 @@ export function ProjectDetail() {
             ) : null}
 
             <div className="flex flex-wrap items-center gap-2">
-              {activeSection === "feedback" ? (
-                <Button variant="outline" size="sm" onClick={() => openSection("rewrite")}>
-                  Skip JD Match to Rewrite
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Button>
-              ) : null}
               {nextSection && currentSection.nextCta ? (
                 <Button onClick={() => openSection(nextSection.id)}>
                   {currentSection.nextCta}

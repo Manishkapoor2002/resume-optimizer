@@ -221,23 +221,23 @@ describe("ProjectDetail", () => {
       </MemoryRouter>
     );
 
-    // Starts focused on Review & Parse; Analysis and Scoring are not mounted simultaneously
+    // Starts focused on Resume; Audit and Scoring are not mounted simultaneously
     expect(await screen.findByLabelText("Full Name")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Run Analysis$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Generate Critic Score/i })).not.toBeInTheDocument();
 
-    // Advance via "Continue to Analysis" step action
-    await user.click(screen.getByRole("button", { name: /Continue to Analysis/i }));
+    // Advance via "Continue to Audit" step action
+    await user.click(screen.getByRole("button", { name: /Continue to Audit/i }));
     expect(await screen.findByRole("button", { name: /^Run Analysis$/i })).toBeInTheDocument();
     expect(screen.queryByLabelText("Full Name")).not.toBeInTheDocument();
 
-    // Switch via top section tab bar to Score
-    await user.click(screen.getByRole("tab", { name: /Score/i }));
+    // Switch via Audit sub-tab to ATS Score
+    await user.click(screen.getByRole("tab", { name: /ATS Score/i }));
     expect(await screen.findByRole("button", { name: /Generate Critic Score/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Run Analysis$/i })).not.toBeInTheDocument();
 
-    // Switch via WorkflowStepper directly back to Review & Parse
-    await user.click(screen.getByRole("button", { name: /Open Parse section/i }));
+    // Switch via WorkflowStepper directly back to Resume
+    await user.click(screen.getByRole("button", { name: /Open Resume phase/i }));
     expect(await screen.findByLabelText("Full Name")).toBeInTheDocument();
   });
 });

@@ -58,6 +58,8 @@ describe("ExportWorkspace", () => {
   it("disables PDF export for draft versions and triggers preview/generate/download for approved versions", () => {
     const onPreviewHtml = vi.fn();
     const onGeneratePdf = vi.fn();
+    const onApproveVersion = vi.fn();
+    const onGoToRewrite = vi.fn();
 
     const draftVersion: ResumeVersion = {
       id: "ver-draft",
@@ -84,10 +86,16 @@ describe("ExportWorkspace", () => {
         previewHtml={null}
         onPreviewHtml={onPreviewHtml}
         onGeneratePdf={onGeneratePdf}
+        onApproveVersion={onApproveVersion}
+        onGoToRewrite={onGoToRewrite}
       />
     );
 
     expect(screen.getByRole("button", { name: "Generate PDF" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Approve v1 Now" }));
+    expect(onApproveVersion).toHaveBeenCalledWith("ver-draft");
+    fireEvent.click(screen.getByRole("button", { name: "Edit in Rewrite" }));
+    expect(onGoToRewrite).toHaveBeenCalled();
 
     const approvedVersion: ResumeVersion = {
       ...draftVersion,

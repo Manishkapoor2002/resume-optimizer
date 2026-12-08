@@ -42,6 +42,35 @@ const REGEN_SECTIONS: { value: RegenerableSection; label: string }[] = [
   { value: "achievements", label: "Achievements" },
 ];
 
+function renderInlineMarkdownLinks(text: string): React.ReactNode {
+  const linkPattern = /\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^)\s]+)\)/g;
+  const nodes: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null = linkPattern.exec(text);
+  while (match !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+    nodes.push(
+      <a
+        key={`${match.index}-${match[2]}`}
+        href={match[2]}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary"
+      >
+        {match[1]}
+      </a>
+    );
+    lastIndex = match.index + match[0].length;
+    match = linkPattern.exec(text);
+  }
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes.length > 0 ? nodes : text;
+}
+
 function SafeMarkdownPreview({ content }: { content: string }) {
   const lines = content.split("\n");
   return (
@@ -73,13 +102,13 @@ function SafeMarkdownPreview({ content }: { content: string }) {
         if (line.startsWith("- ")) {
           return (
             <p key={idx} className="pl-3">
-              • {line.slice(2)}
+              • {renderInlineMarkdownLinks(line.slice(2))}
             </p>
           );
         }
         return (
           <p key={idx} className="text-muted-foreground">
-            {line}
+            {renderInlineMarkdownLinks(line)}
           </p>
         );
       })}
