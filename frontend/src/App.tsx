@@ -12,6 +12,7 @@ import { apiClient } from "@/lib/api";
 import { AuthPage } from "@/pages/AuthPage";
 import { Dashboard } from "@/pages/Dashboard";
 import { ProjectDetail } from "@/pages/ProjectDetail";
+import { ResetPasswordPage } from "@/pages/ResetPasswordPage";
 import { Settings } from "@/pages/Settings";
 import type { HealthResponse } from "@/types/api";
 
@@ -39,7 +40,10 @@ export function AppRoutes() {
           <LoadingSpinner label="Verifying session..." />
         </div>
       ) : !isAuthenticated ? (
-        <AuthPage />
+        <Routes>
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="*" element={<AuthPage />} />
+        </Routes>
       ) : (
         <>
           <div className="glass-subtle mb-6 flex flex-wrap items-center justify-between gap-2 rounded-full px-4 py-1.5 text-xs text-muted-foreground">

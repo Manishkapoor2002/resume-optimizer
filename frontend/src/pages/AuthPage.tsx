@@ -1,16 +1,16 @@
 import * as React from "react";
-import { Lock, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Lock, Mail, ShieldCheck } from "lucide-react";
 import { ErrorBanner } from "@/components/common/ErrorBanner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useAuth } from "@/context/useAuth";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, apiClient } from "@/lib/api";
 
-type AuthMode = "login" | "register";
+type AuthMode = "login" | "register" | "forgot";
 
-const AUTH_OPTIONS: readonly { value: AuthMode; label: string }[] = [
+const AUTH_OPTIONS: readonly { value: "login" | "register"; label: string }[] = [
   { value: "login", label: "Sign In" },
   { value: "register", label: "Create Account" },
 ];
@@ -41,10 +41,52 @@ export function AuthPage() {
   const [password, setPassword] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<ApiClientError | null>(null);
+  const [forgotMessage, setForgotMessage] = React.useState<string | null>(null);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
+    setForgotMessage(null);
+    if (mode === "forgot") {
+      if (!email.trim()) {
+        setError(
+          new ApiClientError(
+            {
+              code: "VALIDATION_ERROR",
+              message: "Please enter your account email address.",
+              retryable: false,
+              details: {},
+            },
+            422
+          )
+        );
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await apiClient.forgotPassword(email.trim());
+        setForgotMessage(res.message);
+      } catch (err) {
+        if (err instanceof ApiClientError) {
+          setError(err);
+        } else {
+          setError(
+            new ApiClientError(
+              {
+                code: "FORGOT_PASSWORD_FAILED",
+                message: "Unable to send reset link right now. Please try again.",
+                retryable: true,
+                details: {},
+              },
+              0
+            )
+          );
+        }
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     if (mode === "register" && !fullName.trim()) {
       setError(
         new ApiClientError(
@@ -157,26 +199,57 @@ export function AuthPage() {
       {/* Right column Apple Glasslight authentication panel */}
       <Card className="w-full glass-elevated motion-safe:animate-sheet-in">
         <CardHeader className="pb-4">
-          <SegmentedControl
-            options={AUTH_OPTIONS}
-            value={mode}
-            onChange={(nextMode) => {
-              setMode(nextMode);
-              setError(null);
-            }}
-            ariaLabel="Authentication mode"
-          />
+          {mode !== "forgot" ? (
+            <SegmentedControl
+              options={AUTH_OPTIONS}
+              value={mode}
+              onChange={(nextMode) => {
+                setMode(nextMode);
+                setError(null);
+                setForgotMessage(null);
+              }}
+              ariaLabel="Authentication mode"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setMode("login");
+                setError(null);
+                setForgotMessage(null);
+              }}
+              className="inline-flex items-center gap-1.5 self-start text-xs font-medium text-primary hover:underline"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Sign In
+            </button>
+          )}
           <CardTitle className="pt-4 text-xl">
-            {mode === "login" ? "Welcome back" : "Register new workspace"}
+            {mode === "login"
+              ? "Welcome back"
+              : mode === "register"
+                ? "Register new workspace"
+                : "Reset your password"}
           </CardTitle>
           <CardDescription>
             {mode === "login"
               ? "Authenticate with your account email and password."
-              : "Set up an isolated workspace protected by session cookies and CSRF tokens."}
+              : mode === "register"
+                ? "Set up an isolated workspace protected by session cookies and CSRF tokens."
+                : "Enter your account email and we will send a 15-minute password reset link."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {error ? <ErrorBanner message={error.message} code={error.code} /> : null}
+          {forgotMessage ? (
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-900 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-200"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span>{forgotMessage}</span>
+            </div>
+          ) : null}
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             {mode === "register" ? (
               <div className="flex flex-col gap-2 motion-safe:animate-fade-up">
@@ -215,36 +288,57 @@ export function AuthPage() {
               />
             </div>
 
-            <div className="flex flex-col gap-2">
-              <label htmlFor="auth-password" className="text-sm font-medium text-foreground">
-                Password
-              </label>
-              <Input
-                id="auth-password"
-                type="password"
-                autoComplete={mode === "login" ? "current-password" : "new-password"}
-                required
-                minLength={mode === "register" ? 10 : 1}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password"
-              />
-              <span className="text-xs text-muted-foreground">
-                {mode === "register"
-                  ? "Use at least 10 characters with mixed case or symbols."
-                  : "Sessions are hashed with Argon2id on the backend."}
-              </span>
-            </div>
+            {mode !== "forgot" ? (
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="auth-password" className="text-sm font-medium text-foreground">
+                    Password
+                  </label>
+                  {mode === "login" ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("forgot");
+                        setError(null);
+                        setForgotMessage(null);
+                      }}
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
+                      Forgot password?
+                    </button>
+                  ) : null}
+                </div>
+                <Input
+                  id="auth-password"
+                  type="password"
+                  autoComplete={mode === "login" ? "current-password" : "new-password"}
+                  required
+                  minLength={mode === "register" ? 10 : 1}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password"
+                />
+                <span className="text-xs text-muted-foreground">
+                  {mode === "register"
+                    ? "Use at least 10 characters with mixed case or symbols."
+                    : "Sessions are hashed with Argon2id on the backend."}
+                </span>
+              </div>
+            ) : null}
 
             <Button type="submit" className="w-full" disabled={submitting}>
-              <Lock className="h-4 w-4" />
+              {mode === "forgot" ? <Mail className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
               {submitting
                 ? mode === "login"
                   ? "Signing in..."
-                  : "Creating account..."
+                  : mode === "register"
+                    ? "Creating account..."
+                    : "Sending reset link..."
                 : mode === "login"
                   ? "Sign In"
-                  : "Register Account"}
+                  : mode === "register"
+                    ? "Register Account"
+                    : "Send Reset Link"}
             </Button>
           </form>
 

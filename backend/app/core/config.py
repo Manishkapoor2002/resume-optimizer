@@ -76,6 +76,12 @@ class Settings(BaseSettings):
     rate_limit_general_per_minute: int = 120
     ai_daily_user_quota: int = 100
 
+    # Email / Password Reset (Resend HTTPS API)
+    frontend_url: str = "http://localhost:5173"
+    resend_api_key: str = ""
+    email_from: str = "Resume Optimizer <onboarding@resend.dev>"
+    password_reset_token_expire_minutes: int = 15
+
     # Google Gemini API (Backend-only)
     gemini_api_key: str = ""
     gemini_timeout_seconds: int = 60
