@@ -1,14 +1,11 @@
 """Deterministic structured resume parser and AI-assisted resume normalization."""
 
 import re
-from functools import lru_cache
 from typing import Any
 
 import phonenumbers
-import spacy
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.schemas.document import (
     AdditionalSection,
     CertificationItem,
@@ -27,6 +24,7 @@ from app.services.ai.prompts.extraction import (
     build_extraction_user_prompt,
 )
 from app.services.ai.router import AIRouter
+from app.services.nlp import get_spacy_nlp
 
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE_RE = re.compile(
@@ -180,12 +178,8 @@ _EXTRA_SECTION_TITLES: dict[str, str] = {
 }
 
 
-@lru_cache(maxsize=1)
 def _get_spacy_nlp() -> Any | None:
-    try:
-        return spacy.load(settings.spacy_model)
-    except Exception:
-        return None
+    return get_spacy_nlp()
 
 
 def _normalize_heading_key(raw: str) -> str:

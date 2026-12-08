@@ -127,7 +127,34 @@ export function ProjectDetail() {
     setLoading(true);
     setError(null);
     try {
-      const projData = await apiClient.getProject(projectId);
+      const [
+        projResult,
+        docResult,
+        analysisResult,
+        scoreResult,
+        feedbackResult,
+        jobsResult,
+        versionsResult,
+        templatesResult,
+        exportsResult,
+        evaluationsResult,
+      ] = await Promise.allSettled([
+        apiClient.getProject(projectId),
+        apiClient.getResume(projectId),
+        apiClient.getAnalysis(projectId),
+        apiClient.getScore(projectId),
+        apiClient.getFeedback(projectId),
+        apiClient.listJobs(projectId),
+        apiClient.listVersions(projectId),
+        apiClient.listExportTemplates(),
+        apiClient.listExports(projectId),
+        apiClient.listFinalEvaluations(projectId),
+      ]);
+
+      if (projResult.status === "rejected") {
+        throw projResult.reason;
+      }
+      const projData = projResult.value;
       setProject(projData);
       setActiveSection(defaultSectionForStage(projData.current_stage));
       if (projData.current_stage === "scored") {
@@ -141,63 +168,36 @@ export function ProjectDetail() {
         setTailorSubTab("feedback");
       }
 
-      try {
-        setDocument(await apiClient.getResume(projectId));
-      } catch (docErr) {
-        if (docErr instanceof ApiClientError && docErr.code === "DOCUMENT_NOT_FOUND") {
-          setDocument(null);
-        } else {
-          throw docErr;
+      const unwrapOptional = <T,>(
+        res: PromiseSettledResult<T>,
+        notFoundCodes: string[]
+      ): T | null => {
+        if (res.status === "fulfilled") return res.value;
+        if (res.reason instanceof ApiClientError && notFoundCodes.includes(res.reason.code)) {
+          return null;
         }
-      }
+        throw res.reason;
+      };
 
-      try {
-        setAnalysis(await apiClient.getAnalysis(projectId));
-      } catch (analysisErr) {
-        if (analysisErr instanceof ApiClientError && analysisErr.code === "ANALYSIS_NOT_FOUND") {
-          setAnalysis(null);
-        } else {
-          throw analysisErr;
-        }
-      }
+      setDocument(unwrapOptional(docResult, ["DOCUMENT_NOT_FOUND"]));
+      setAnalysis(unwrapOptional(analysisResult, ["ANALYSIS_NOT_FOUND"]));
+      setScore(unwrapOptional(scoreResult, ["SCORE_NOT_FOUND"]));
+      setFeedback(unwrapOptional(feedbackResult, ["FEEDBACK_NOT_FOUND", "DOCUMENT_NOT_FOUND"]));
 
-      try {
-        setScore(await apiClient.getScore(projectId));
-      } catch (scoreErr) {
-        if (scoreErr instanceof ApiClientError && scoreErr.code === "SCORE_NOT_FOUND") {
-          setScore(null);
-        } else {
-          throw scoreErr;
-        }
-      }
+      if (jobsResult.status === "rejected") throw jobsResult.reason;
+      setJobs(jobsResult.value.jobs);
 
-      try {
-        setFeedback(await apiClient.getFeedback(projectId));
-      } catch (fbErr) {
-        if (
-          fbErr instanceof ApiClientError &&
-          (fbErr.code === "FEEDBACK_NOT_FOUND" || fbErr.code === "DOCUMENT_NOT_FOUND")
-        ) {
-          setFeedback(null);
-        } else {
-          throw fbErr;
-        }
-      }
+      if (versionsResult.status === "rejected") throw versionsResult.reason;
+      setVersions(versionsResult.value.versions);
 
-      const jobsResp = await apiClient.listJobs(projectId);
-      setJobs(jobsResp.jobs);
+      if (templatesResult.status === "rejected") throw templatesResult.reason;
+      setTemplates(templatesResult.value.templates);
 
-      const versionsResp = await apiClient.listVersions(projectId);
-      setVersions(versionsResp.versions);
+      if (exportsResult.status === "rejected") throw exportsResult.reason;
+      setExportsList(exportsResult.value.exports);
 
-      const [templatesResp, exportsResp, evaluationsResp] = await Promise.all([
-        apiClient.listExportTemplates(),
-        apiClient.listExports(projectId),
-        apiClient.listFinalEvaluations(projectId),
-      ]);
-      setTemplates(templatesResp.templates);
-      setExportsList(exportsResp.exports);
-      setEvaluations(evaluationsResp.evaluations);
+      if (evaluationsResult.status === "rejected") throw evaluationsResult.reason;
+      setEvaluations(evaluationsResult.value.evaluations);
     } catch (err) {
       setError(toApiError(err, "LOAD_FAILED", "Failed to load project."));
     } finally {

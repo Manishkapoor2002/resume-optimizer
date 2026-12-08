@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import pymupdf
@@ -293,6 +294,7 @@ def list_templates() -> list[TemplateInfo]:
     return list(BUILTIN_TEMPLATES)
 
 
+@lru_cache(maxsize=4)
 def build_local_font_faces_css(fonts_dir: Path = FONTS_DIR) -> str:
     """Build @font-face CSS declarations pointing to bundled offline TTF assets."""
     rules: list[str] = []
@@ -491,6 +493,26 @@ def _count_pdf_pages(pdf_bytes: bytes) -> int:
         doc.close()  # type: ignore[no-untyped-call]
 
 
+def _estimate_starting_tier_index(resume: ParsedResume) -> int:
+    """Skip obviously oversized layout tiers to avoid wasted WeasyPrint passes."""
+    total_bullets = sum(
+        len(exp.responsibilities) + len(exp.achievements) for exp in resume.experience
+    ) + sum(len(proj.highlights) for proj in resume.projects)
+    total_chars = len(resume.professional_summary or "") + sum(
+        len(b)
+        for exp in resume.experience
+        for b in [*exp.responsibilities, *exp.achievements]
+    ) + sum(
+        len(proj.description or "") + sum(len(h) for h in proj.highlights)
+        for proj in resume.projects
+    )
+    if total_chars > 3200 or total_bullets > 22:
+        return 2
+    if total_chars > 2200 or total_bullets > 14:
+        return 1
+    return 0
+
+
 def generate_resume_pdf(
     resume: ParsedResume,
     output_path: Path,
@@ -511,7 +533,8 @@ def generate_resume_pdf(
             status_code=503,
         ) from exc
 
-    tiers = _SINGLE_PAGE_TIERS if single_page else (_SINGLE_PAGE_TIERS[0],)
+    start_idx = _estimate_starting_tier_index(resume) if single_page else 0
+    tiers = _SINGLE_PAGE_TIERS[start_idx:] if single_page else (_SINGLE_PAGE_TIERS[0],)
     pdf_bytes = b""
     for tier in tiers:
         html_content = render_resume_html(

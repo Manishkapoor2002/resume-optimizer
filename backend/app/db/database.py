@@ -25,17 +25,31 @@ def _ensure_sqlite_parent_dir(database_url: str) -> None:
 
 
 def create_engine_for_url(database_url: str, *, echo: bool = False) -> AsyncEngine:
-    """Create an AsyncEngine configured with SQLite WAL and foreign key pragmas."""
+    """Create an AsyncEngine configured for SQLite WAL or pooled PostgreSQL."""
     _ensure_sqlite_parent_dir(database_url)
-    engine = create_async_engine(database_url, echo=echo, future=True)
+    url = make_url(database_url)
+    is_sqlite = url.drivername.startswith("sqlite")
 
-    @event.listens_for(engine.sync_engine, "connect")
-    def _set_sqlite_pragmas(dbapi_connection: Any, _connection_record: Any) -> None:
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON;")
-        cursor.execute("PRAGMA journal_mode=WAL;")
-        cursor.execute("PRAGMA synchronous=NORMAL;")
-        cursor.close()
+    engine_kwargs: dict[str, Any] = {"echo": echo, "future": True}
+    if not is_sqlite:
+        engine_kwargs.update(
+            pool_pre_ping=True,
+            pool_recycle=300,
+            pool_size=5,
+            max_overflow=10,
+        )
+
+    engine = create_async_engine(database_url, **engine_kwargs)
+
+    if is_sqlite:
+
+        @event.listens_for(engine.sync_engine, "connect")
+        def _set_sqlite_pragmas(dbapi_connection: Any, _connection_record: Any) -> None:
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON;")
+            cursor.execute("PRAGMA journal_mode=WAL;")
+            cursor.execute("PRAGMA synchronous=NORMAL;")
+            cursor.close()
 
     return engine
 
