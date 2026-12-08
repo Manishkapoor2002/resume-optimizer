@@ -13,8 +13,9 @@ export function SystemStatusBanner({ health }: SystemStatusBannerProps) {
   const currentUser = auth?.user ?? null;
 
   if (!health) return null;
+  if (auth && !currentUser) return null;
 
-  const isAdmin = currentUser ? currentUser.role === "admin" : true;
+  const isAdmin = auth ? currentUser?.role === "admin" : true;
   const warnings: string[] = [];
   if (!health.gemini.api_key_configured) {
     warnings.push(
