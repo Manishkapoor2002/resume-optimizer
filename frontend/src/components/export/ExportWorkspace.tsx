@@ -811,6 +811,7 @@ export function ExportWorkspace({
                         templateId,
                         pageSize,
                         atsMode,
+                        sectionOrder,
                       })
                     }
                   >
