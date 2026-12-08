@@ -100,7 +100,6 @@ def create_engine_for_url(database_url: str, *, echo: bool = False) -> AsyncEngi
     if is_sqlite:
         _ensure_sqlite_parent_dir(normalized_url)
         engine = create_async_engine(normalized_url, echo=echo, future=True)
-
         @event.listens_for(engine.sync_engine, "connect")
         def _set_sqlite_pragmas(dbapi_connection: Any, _connection_record: Any) -> None:
             cursor = dbapi_connection.cursor()

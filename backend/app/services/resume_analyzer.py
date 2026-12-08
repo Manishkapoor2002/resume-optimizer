@@ -2,13 +2,10 @@
 
 import re
 from datetime import UTC, datetime
-from functools import lru_cache
 from typing import Any
 
-import spacy
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.security import mask_contact_pii
 from app.schemas.analysis import (
     BulletFlag,
@@ -23,6 +20,7 @@ from app.services.ai.prompts.analysis import (
     build_analysis_user_prompt,
 )
 from app.services.ai.router import AIRouter
+from app.services.nlp import get_spacy_nlp
 
 _QUANTIFIED_RE = re.compile(
     r"(?:\$\s*\d+(?:[.,]\d+)?(?:\s*[kmbKMB])?)"
@@ -76,13 +74,9 @@ _MONTH_MAP: dict[str, int] = {
 }
 
 
-@lru_cache(maxsize=1)
 def _load_spacy_model() -> Any | None:
-    """Load configured spaCy model once, returning None if unavailable."""
-    try:
-        return spacy.load(settings.spacy_model)
-    except Exception:
-        return None
+    """Return shared cached spaCy model, or None if unavailable."""
+    return get_spacy_nlp()
 
 
 def compute_deterministic_signals(
