@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.models.base import Base, UUIDTimestampMixin
+from app.db.models.base import Base, UUIDTimestampMixin, utc_now
 
 if TYPE_CHECKING:
     from app.db.models.project import ResumeProject
@@ -38,6 +38,9 @@ class User(UUIDTimestampMixin, Base):
     ai_usage_logs: Mapped[list["AIUsageLog"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
+    password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
 
 
 class UserSession(Base):
@@ -56,3 +59,22 @@ class UserSession(Base):
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="sessions")
+
+
+class PasswordResetToken(Base):
+    """Single-use hashed password reset token with short expiration."""
+
+    __tablename__ = "password_reset_tokens"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+    user: Mapped["User"] = relationship(back_populates="password_reset_tokens")

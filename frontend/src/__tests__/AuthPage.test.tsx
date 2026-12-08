@@ -1,9 +1,11 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/context/AuthContext";
 import { apiClient } from "@/lib/api";
 import { AuthPage } from "@/pages/AuthPage";
+import { ResetPasswordPage } from "@/pages/ResetPasswordPage";
 
 describe("AuthPage", () => {
   beforeEach(() => {
@@ -78,5 +80,48 @@ describe("AuthPage", () => {
         password: "StrongPassword123!",
       });
     });
+  });
+
+  it("submits forgot-password email and completes reset-password form", async () => {
+    const user = userEvent.setup();
+    const forgotSpy = vi.spyOn(apiClient, "forgotPassword").mockResolvedValue({
+      message: "If an account exists for that email, a password reset link has been sent.",
+    });
+    const resetSpy = vi.spyOn(apiClient, "resetPassword").mockResolvedValue({
+      message: "Password updated successfully. Please sign in with your new password.",
+    });
+
+    const { unmount } = render(
+      <AuthProvider>
+        <AuthPage />
+      </AuthProvider>
+    );
+
+    await user.click(screen.getByRole("button", { name: /forgot password\?/i }));
+    await user.type(screen.getByLabelText(/email address/i), "alex@example.com");
+    await user.click(screen.getByRole("button", { name: /send reset link/i }));
+
+    expect(
+      await screen.findByText(/If an account exists for that email/i)
+    ).toBeInTheDocument();
+    expect(forgotSpy).toHaveBeenCalledWith("alex@example.com");
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={["/reset-password?token=valid-reset-token-123456"]}>
+        <Routes>
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await user.type(screen.getByLabelText(/^new password$/i), "NewStrongPass123!");
+    await user.type(screen.getByLabelText(/confirm new password/i), "NewStrongPass123!");
+    await user.click(screen.getByRole("button", { name: /update password/i }));
+
+    expect(
+      await screen.findByText(/Password updated successfully/i)
+    ).toBeInTheDocument();
+    expect(resetSpy).toHaveBeenCalledWith("valid-reset-token-123456", "NewStrongPass123!");
   });
 });

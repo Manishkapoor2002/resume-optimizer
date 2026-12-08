@@ -1,10 +1,12 @@
 """Authentication, registration, login, and session revocation routes."""
 
+import hashlib
+import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import (
@@ -21,13 +23,18 @@ from app.core.logging import audit_event
 from app.core.rate_limit import enforce_rate_limit, resolve_client_ip
 from app.db.database import get_db
 from app.db.models.base import utc_now
-from app.db.models.user import User, UserSession
+from app.db.models.user import PasswordResetToken, User, UserSession
 from app.schemas.auth import (
     AuthSessionResponse,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
     LoginRequest,
     RegisterRequest,
+    ResetPasswordRequest,
+    ResetPasswordResponse,
     UserResponse,
 )
+from app.services.email import send_password_reset_email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -223,4 +230,137 @@ async def get_me(
         user=UserResponse.model_validate(user),
         csrf_token=csrf_token,
         expires_at=session.expires_at,
+    )
+
+
+def _hash_reset_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> ForgotPasswordResponse:
+    """Issue a single-use password reset link without disclosing account existence."""
+    enforce_rate_limit(
+        request,
+        scope="auth_forgot_password",
+        limit=settings.rate_limit_auth_per_minute,
+    )
+    ip = resolve_client_ip(request)
+    normalized_email = payload.email.strip().lower()
+    user = (
+        await db.execute(select(User).where(User.email == normalized_email))
+    ).scalar_one_or_none()
+
+    if user is not None and user.is_active:
+        now = utc_now()
+        await db.execute(
+            update(PasswordResetToken)
+            .where(
+                PasswordResetToken.user_id == user.id,
+                PasswordResetToken.used_at.is_(None),
+            )
+            .values(used_at=now)
+        )
+        raw_token = secrets.token_urlsafe(32)
+        reset_row = PasswordResetToken(
+            id=uuid.uuid4().hex,
+            user_id=user.id,
+            token_hash=_hash_reset_token(raw_token),
+            expires_at=now + timedelta(minutes=settings.password_reset_token_expire_minutes),
+        )
+        db.add(reset_row)
+        await db.commit()
+        reset_url = f"{settings.frontend_url.rstrip('/')}/reset-password?token={raw_token}"
+        await send_password_reset_email(user.email, reset_url)
+        audit_event(
+            "auth_forgot_password_issued",
+            user_id=user.id,
+            ip_address=ip,
+            outcome="success",
+        )
+    else:
+        audit_event("auth_forgot_password_ignored", ip_address=ip, outcome="noop")
+
+    return ForgotPasswordResponse(
+        message="If an account exists for that email, a password reset link has been sent."
+    )
+
+
+@router.post("/reset-password", response_model=ResetPasswordResponse)
+async def reset_password(
+    payload: ResetPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> ResetPasswordResponse:
+    """Verify a single-use reset token, update password, and revoke active sessions."""
+    enforce_rate_limit(
+        request,
+        scope="auth_reset_password",
+        limit=settings.rate_limit_auth_per_minute,
+    )
+    ip = resolve_client_ip(request)
+    token_hash = _hash_reset_token(payload.token.strip())
+    token_row = (
+        await db.execute(
+            select(PasswordResetToken).where(
+                PasswordResetToken.token_hash == token_hash,
+                PasswordResetToken.used_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+
+    now = utc_now()
+    if token_row is None:
+        audit_event("auth_password_reset_failed", ip_address=ip, outcome="denied")
+        raise AppError(
+            code="INVALID_RESET_TOKEN",
+            message="This password reset link is invalid or has already been used.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    expires_at = (
+        token_row.expires_at
+        if token_row.expires_at.tzinfo is not None
+        else token_row.expires_at.replace(tzinfo=UTC)
+    )
+    if expires_at <= now:
+        token_row.used_at = now
+        await db.commit()
+        audit_event(
+            "auth_password_reset_expired",
+            user_id=token_row.user_id,
+            ip_address=ip,
+            outcome="denied",
+        )
+        raise AppError(
+            code="RESET_TOKEN_EXPIRED",
+            message="This password reset link has expired. Please request a new one.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user = (
+        await db.execute(select(User).where(User.id == token_row.user_id))
+    ).scalar_one_or_none()
+    if user is None or not user.is_active:
+        raise AppError(
+            code="INVALID_RESET_TOKEN",
+            message="This password reset link is invalid.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user.password_hash = hash_password(payload.new_password)
+    token_row.used_at = now
+    await db.execute(
+        update(UserSession)
+        .where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+    await db.commit()
+    audit_event("auth_password_reset", user_id=user.id, ip_address=ip, outcome="success")
+    return ResetPasswordResponse(
+        message="Password updated successfully. Please sign in with your new password."
     )

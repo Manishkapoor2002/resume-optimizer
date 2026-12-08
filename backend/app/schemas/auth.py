@@ -61,3 +61,32 @@ class SignedUrlResponse(BaseModel):
     markdown_download_url: str
     docx_download_url: str | None = None
     expires_in_seconds: int
+
+
+class ForgotPasswordRequest(BaseModel):
+    """Request a password reset link by email."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+
+
+class ForgotPasswordResponse(BaseModel):
+    """Anti-enumeration confirmation response for forgot-password requests."""
+
+    message: str
+
+
+class ResetPasswordRequest(BaseModel):
+    """Complete a password reset using a single-use reset token."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(..., min_length=16, max_length=256)
+    new_password: str = Field(..., min_length=10, max_length=128)
+
+
+class ResetPasswordResponse(BaseModel):
+    """Confirmation after password reset and session revocation."""
+
+    message: str
