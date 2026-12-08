@@ -107,6 +107,8 @@ interface ExportWorkspaceProps {
     atsMode: boolean;
     sectionOrder?: SectionKey[];
   }) => void;
+  onGoToRewrite?: () => void;
+  onApproveVersion?: (versionId: string) => void;
 }
 
 export function ExportWorkspace({
@@ -119,6 +121,8 @@ export function ExportWorkspace({
   previewPlainText = null,
   onPreviewHtml,
   onGeneratePdf,
+  onGoToRewrite,
+  onApproveVersion,
 }: ExportWorkspaceProps) {
   const approvedVersions = React.useMemo(
     () => versions.filter((v) => v.approval_status === "approved"),
@@ -349,22 +353,50 @@ export function ExportWorkspace({
 
         <CardContent className="space-y-5">
           {versions.length === 0 ? (
-            <p className="rounded-md border border-dashed p-4 text-xs text-muted-foreground">
-              Generate and approve a rewritten resume version above before exporting a PDF.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed p-4 text-xs text-muted-foreground">
+              <span>Generate and approve a rewritten resume version before exporting a PDF.</span>
+              {onGoToRewrite ? (
+                <Button size="sm" variant="outline" onClick={onGoToRewrite}>
+                  Go to Rewrite
+                </Button>
+              ) : null}
+            </div>
           ) : (
             <>
-              {!isApproved ? (
+              {!isApproved && activeVersion ? (
                 <div
                   role="status"
-                  className="flex items-center gap-2 rounded-2xl border border-amber-500/25 bg-amber-500/[0.1] px-3.5 py-2.5 text-xs text-amber-900 backdrop-blur-md dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-200"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/25 bg-amber-500/[0.1] px-3.5 py-2.5 text-xs text-amber-900 backdrop-blur-md dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-200"
                 >
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                  <span>
-                    Selected version v{activeVersion?.version_number} is a <strong>draft</strong>.
-                    Click <strong>Approve Resume for PDF Export</strong> in the Rewriting Workspace
-                    above to unlock PDF generation.
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>
+                      Version v{activeVersion.version_number} is still a <strong>draft</strong>.
+                      Approve it to unlock PDF generation.
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onApproveVersion ? (
+                      <Button
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => onApproveVersion(activeVersion.id)}
+                        className="h-7 px-3 text-xs"
+                      >
+                        Approve v{activeVersion.version_number} Now
+                      </Button>
+                    ) : null}
+                    {onGoToRewrite ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={onGoToRewrite}
+                        className="h-7 px-3 text-xs"
+                      >
+                        Edit in Rewrite
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               ) : null}
 
