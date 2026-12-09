@@ -137,6 +137,21 @@ export interface GeminiTestResponse {
   message: string;
 }
 
+export interface AIProviderTestResponse {
+  success: boolean;
+  provider: string;
+  model_tested: string;
+  latency_ms: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  message: string;
+}
+
+export interface UserNemotronKeyRequest {
+  api_key: string;
+}
+
 export interface ContactInfo {
   full_name: string | null;
   email: string | null;

@@ -19,7 +19,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
-import { useAuthenticatedMediaUrl } from "@/lib/useAuthenticatedMediaUrl";
 import { cn } from "@/lib/utils";
 import type {
   GeneratedDocument,
@@ -129,7 +128,27 @@ export function ExportWorkspace({
     [versions]
   );
 
-  const defaultVersionId = approvedVersions[0]?.id ?? versions[0]?.id ?? "";
+  // Prefer most recently updated version (by updated_at) when no approved versions exist
+  const mostRecentVersion = React.useMemo(
+    () => [...versions].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())[0],
+    [versions]
+  );
+
+  const formatUpdatedAt = (dateStr: string) => {
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+    if (diffMins < 1) return "just now";
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return date.toLocaleDateString();
+  };
+
+  const defaultVersionId = approvedVersions[0]?.id ?? mostRecentVersion?.id ?? "";
   const [selectedVersionId, setSelectedVersionId] = React.useState<string>(defaultVersionId);
   const [templateId, setTemplateId] = React.useState<TemplateId>("classic_professional");
   const [pageSize, setPageSize] = React.useState<PageSize>("letter");
@@ -148,9 +167,9 @@ export function ExportWorkspace({
       return;
     }
     if (!selectedVersionId || !versions.some((v) => v.id === selectedVersionId)) {
-      setSelectedVersionId(approvedVersions[0]?.id ?? versions[0].id);
+      setSelectedVersionId(approvedVersions[0]?.id ?? mostRecentVersion?.id);
     }
-  }, [versions, approvedVersions, selectedVersionId]);
+  }, [versions, approvedVersions, mostRecentVersion, selectedVersionId]);
 
   React.useEffect(() => {
     if (exportsList.length === 0) {
@@ -165,22 +184,6 @@ export function ExportWorkspace({
   const activeVersion = versions.find((v) => v.id === selectedVersionId) ?? null;
   const activeExport =
     exportsList.find((e) => e.id === selectedExportId) ?? exportsList[0] ?? null;
-  const activeExportPdfPreviewUrl = useAuthenticatedMediaUrl(
-    activeExport ? apiClient.getExportPdfUrl(projectId, activeExport.id) : null,
-    Boolean(activeExport)
-  );
-
-  const handleDownloadClick = (
-    event: React.MouseEvent<HTMLAnchorElement>,
-    url: string,
-    fallbackFilename: string
-  ) => {
-    if (!apiClient.isCrossOrigin()) {
-      return;
-    }
-    event.preventDefault();
-    void apiClient.downloadFile(url, fallbackFilename);
-  };
 
   const isApproved = activeVersion?.approval_status === "approved";
 
@@ -298,13 +301,6 @@ export function ExportWorkspace({
                 <a
                   href={apiClient.getVersionDocxUrl(projectId, activeVersion.id, templateId, pageSize)}
                   download={`resume_v${activeVersion.version_number}.docx`}
-                  onClick={(e) =>
-                    handleDownloadClick(
-                      e,
-                      apiClient.getVersionDocxUrl(projectId, activeVersion.id, templateId, pageSize),
-                      `resume_v${activeVersion.version_number}.docx`
-                    )
-                  }
                   className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -313,13 +309,6 @@ export function ExportWorkspace({
                 <a
                   href={apiClient.getVersionMarkdownUrl(projectId, activeVersion.id)}
                   download={`resume_v${activeVersion.version_number}.md`}
-                  onClick={(e) =>
-                    handleDownloadClick(
-                      e,
-                      apiClient.getVersionMarkdownUrl(projectId, activeVersion.id),
-                      `resume_v${activeVersion.version_number}.md`
-                    )
-                  }
                   className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -415,11 +404,16 @@ export function ExportWorkspace({
                     onChange={(e) => handleVersionChange(e.target.value)}
                     className="glass-field h-10 w-full rounded-xl px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
                   >
-                    {versions.map((ver) => (
-                      <option key={ver.id} value={ver.id}>
-                        v{ver.version_number} ({ver.approval_status})
-                      </option>
-                    ))}
+                    {versions.map((ver) => {
+                      const isMostRecent = mostRecentVersion?.id === ver.id;
+                      const statusLabel = ver.approval_status === "approved" ? "Approved" : "Draft";
+                      const editedLabel = isMostRecent && ver.approval_status === "draft" ? ` • Edited ${formatUpdatedAt(ver.updated_at)}` : "";
+                      return (
+                        <option key={ver.id} value={ver.id}>
+                          v{ver.version_number} ({statusLabel}){editedLabel}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 
@@ -674,13 +668,6 @@ export function ExportWorkspace({
                   <a
                     href={apiClient.getExportPdfUrl(projectId, activeExport.id, true)}
                     download
-                    onClick={(e) =>
-                      handleDownloadClick(
-                        e,
-                        apiClient.getExportPdfUrl(projectId, activeExport.id, true),
-                        `resume_${activeExport.template_id}_${activeExport.page_size}.pdf`
-                      )
-                    }
                     className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-medium text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition-[transform,filter] duration-150 ease-apple-spring hover:brightness-105 active:scale-[0.97]"
                   >
                     <Download className="h-3.5 w-3.5" />
@@ -689,13 +676,6 @@ export function ExportWorkspace({
                   <a
                     href={apiClient.getExportDocxUrl(projectId, activeExport.id)}
                     download
-                    onClick={(e) =>
-                      handleDownloadClick(
-                        e,
-                        apiClient.getExportDocxUrl(projectId, activeExport.id),
-                        `resume_${activeExport.template_id}_${activeExport.page_size}.docx`
-                      )
-                    }
                     className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
                   >
                     <Download className="h-3.5 w-3.5" />
@@ -704,13 +684,6 @@ export function ExportWorkspace({
                   <a
                     href={apiClient.getExportMarkdownUrl(projectId, activeExport.id)}
                     download
-                    onClick={(e) =>
-                      handleDownloadClick(
-                        e,
-                        apiClient.getExportMarkdownUrl(projectId, activeExport.id),
-                        `resume_${activeExport.template_id}.md`
-                      )
-                    }
                     className="glass-subtle inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-foreground transition-[transform,background-color] duration-150 ease-apple-spring hover:bg-white/80 active:scale-[0.97] dark:hover:bg-white/10"
                   >
                     <Download className="h-3.5 w-3.5" />
@@ -777,24 +750,17 @@ export function ExportWorkspace({
                   </div>
                 ) : null}
 
-                {activeExportPdfPreviewUrl ? (
-                  <iframe
-                    title="Generated PDF Preview"
-                    src={activeExportPdfPreviewUrl}
-                    className="h-[420px] w-full rounded-2xl border border-border/70 bg-white/50 dark:bg-black/20"
-                  />
-                ) : (
-                  <div className="glass-subtle flex h-[420px] items-center justify-center rounded-2xl text-xs text-muted-foreground">
-                    Loading PDF preview...
-                  </div>
-                )}
+                <iframe
+                  title="Generated PDF Preview"
+                  src={apiClient.getExportPdfUrl(projectId, activeExport.id)}
+                  className="h-[420px] w-full rounded-2xl border border-border/70 bg-white/50 dark:bg-black/20"
+                />
 
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={!activeExportPdfPreviewUrl}
                     onClick={() => setFullscreenPdfOpen(true)}
                   >
                     <Maximize2 className="h-3.5 w-3.5" />
@@ -820,23 +786,14 @@ export function ExportWorkspace({
                   </Button>
                 </div>
 
-                {activeExportPdfPreviewUrl ? (
-                  <PdfViewerModal
-                    open={fullscreenPdfOpen}
-                    onClose={() => setFullscreenPdfOpen(false)}
-                    title="Generated PDF Preview"
-                    subtitle={`${activeExport.template_id.replace(/_/g, " ")} • ${activeExport.page_size.toUpperCase()}`}
-                    pdfUrl={activeExportPdfPreviewUrl}
-                    downloadUrl={apiClient.getExportPdfUrl(projectId, activeExport.id, true)}
-                    onDownloadClick={(e) =>
-                      handleDownloadClick(
-                        e,
-                        apiClient.getExportPdfUrl(projectId, activeExport.id, true),
-                        `resume_${activeExport.template_id}_${activeExport.page_size}.pdf`
-                      )
-                    }
-                  />
-                ) : null}
+                <PdfViewerModal
+                  open={fullscreenPdfOpen}
+                  onClose={() => setFullscreenPdfOpen(false)}
+                  title="Generated PDF Preview"
+                  subtitle={`${activeExport.template_id.replace(/_/g, " ")} • ${activeExport.page_size.toUpperCase()}`}
+                  pdfUrl={apiClient.getExportPdfUrl(projectId, activeExport.id)}
+                  downloadUrl={apiClient.getExportPdfUrl(projectId, activeExport.id, true)}
+                />
               </CardContent>
             </Card>
           ) : null}

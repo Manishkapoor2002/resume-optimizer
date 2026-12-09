@@ -34,6 +34,7 @@ import type {
   TemplateListResponse,
   TextPreviewResponse,
   UnmentionedSkillConfirmation,
+  AIProviderTestResponse,
 } from "@/types/api";
 
 const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/, "");
@@ -335,6 +336,33 @@ export const apiClient = {
     return request<GeminiTestResponse>("/settings/test-gemini", {
       method: "POST",
       body: JSON.stringify(model ? { model } : {}),
+    });
+  },
+
+  testConnection(provider: "gemini" | "nemotron", model?: string): Promise<AIProviderTestResponse> {
+    return request<AIProviderTestResponse>("/settings/test-connection", {
+      method: "POST",
+      body: JSON.stringify({ provider, model }),
+    });
+  },
+
+  saveNemotronKey(apiKey: string): Promise<ModelRegistryResponse> {
+    return request<ModelRegistryResponse>("/settings/nemotron-key", {
+      method: "PUT",
+      body: JSON.stringify({ api_key: apiKey }),
+    });
+  },
+
+  deleteNemotronKey(): Promise<ModelRegistryResponse> {
+    return request<ModelRegistryResponse>("/settings/nemotron-key", {
+      method: "DELETE",
+    });
+  },
+
+  updateDefaultProvider(provider: "gemini" | "nemotron"): Promise<ModelRegistryResponse> {
+    return request<ModelRegistryResponse>("/settings/default-provider", {
+      method: "PUT",
+      body: JSON.stringify({ provider }),
     });
   },
 

@@ -101,6 +101,25 @@ class Settings(BaseSettings):
     gemini_rewrite_model: str = "gemini-3-flash-preview"
     ai_thinking_level: Literal["MINIMAL", "LOW", "MEDIUM", "HIGH"] = "LOW"
 
+    # NVIDIA Nemotron API (Backend-only)
+    nemotron_api_key: str = ""
+    nemotron_base_url: str = "https://integrate.api.nvidia.com/v1"
+    nemotron_timeout_seconds: int = 60
+    nemotron_max_retries: int = 3
+
+    # Nemotron Task Models (blank falls back to nemotron_default_model)
+    nemotron_default_model: str = "nvidia/nemotron-3-ultra"
+    nemotron_extraction_model: str = ""
+    nemotron_jd_matching_model: str = ""
+    nemotron_analysis_model: str = ""
+    nemotron_scoring_model: str = ""
+    nemotron_evaluation_model: str = ""
+    nemotron_feedback_model: str = ""
+    nemotron_rewrite_model: str = ""
+
+    # AI Provider Selection (per-task override via env: AI_<TASK>_PROVIDER)
+    ai_default_provider: Literal["gemini", "nemotron"] = "gemini"
+
     # AI Generation Parameters
     ai_temperature_extraction: float = 0.0
     ai_temperature_jd_matching: float = 0.2
@@ -217,8 +236,29 @@ class Settings(BaseSettings):
         """Check if Gemini API key is configured."""
         return bool(self.gemini_api_key and self.gemini_api_key.strip())
 
-    def get_model_for_task(self, task: str) -> str:
-        """Get the configured Gemini model for a specific task, falling back to default."""
+    @property
+    def nemotron_configured(self) -> bool:
+        """Check if Nemotron API key is configured."""
+        return bool(self.nemotron_api_key and self.nemotron_api_key.strip())
+
+    def get_model_for_task(self, task: str, provider: str | None = None) -> str:
+        """Get the configured model for a specific task and provider."""
+        active_provider = provider or self.ai_default_provider
+
+        if active_provider == "nemotron":
+            task_models = {
+                "extraction": self.nemotron_extraction_model,
+                "analysis": self.nemotron_analysis_model,
+                "scoring": self.nemotron_scoring_model,
+                "feedback": self.nemotron_feedback_model,
+                "jd_matching": self.nemotron_jd_matching_model,
+                "rewrite": self.nemotron_rewrite_model,
+                "evaluation": self.nemotron_evaluation_model,
+            }
+            model = task_models.get(task, "").strip()
+            return model if model else self.nemotron_default_model
+
+        # Default to Gemini
         task_models = {
             "extraction": self.gemini_extraction_model,
             "analysis": self.gemini_analysis_model,
@@ -243,6 +283,16 @@ class Settings(BaseSettings):
             "evaluation": self.ai_temperature_evaluation,
         }
         return temperatures.get(task, 0.0)
+
+    def get_provider_for_task(self, task: str) -> str:
+        """Get the configured provider for a specific task."""
+        # Check for task-specific provider override via env
+        import os
+
+        env_key = f"AI_{task.upper()}_PROVIDER"
+        if env_key in os.environ:
+            return os.environ[env_key].strip().lower()
+        return self.ai_default_provider
 
 
 @lru_cache

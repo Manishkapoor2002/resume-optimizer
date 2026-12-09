@@ -131,6 +131,25 @@ export function ResumeRewriteWorkspace({
   const [selectedVersionId, setSelectedVersionId] = React.useState<string | null>(
     versions[0]?.id ?? null
   );
+
+  const mostRecentVersion = React.useMemo(
+    () => [...versions].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())[0],
+    [versions]
+  );
+
+  const formatUpdatedAt = (dateStr: string) => {
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+    if (diffMins < 1) return "just now";
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return date.toLocaleDateString();
+  };
   const [editorMode, setEditorMode] = React.useState<"markdown" | "structured">("markdown");
   const [markdownDraft, setMarkdownDraft] = React.useState("");
   const [structuredDraft, setStructuredDraft] = React.useState<ParsedResume | null>(null);
@@ -143,7 +162,11 @@ export function ResumeRewriteWorkspace({
       return;
     }
     if (!selectedVersionId || !versions.some((v) => v.id === selectedVersionId)) {
-      setSelectedVersionId(versions[0].id);
+      // Prefer most recent version when no selection exists
+      const mostRecent = [...versions].sort(
+        (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+      )[0];
+      setSelectedVersionId(mostRecent?.id ?? versions[0].id);
     }
   }, [versions, selectedVersionId]);
 
@@ -212,30 +235,39 @@ export function ResumeRewriteWorkspace({
             <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
               <History className="h-3.5 w-3.5" /> Versions:
             </span>
-            {versions.map((ver) => (
-              <button
-                key={ver.id}
-                type="button"
-                onClick={() => setSelectedVersionId(ver.id)}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors",
-                  activeVersion?.id === ver.id
-                    ? "border-primary/60 bg-primary/10 font-medium text-primary"
-                    : "glass-subtle text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <span>v{ver.version_number}</span>
-                <Badge variant="outline" className="text-[10px]">
-                  {getJobLabel(ver.job_description_id)}
-                </Badge>
-                <Badge
-                  variant={ver.approval_status === "approved" ? "success" : "warning"}
-                  className="text-[10px] capitalize"
+            {versions.map((ver) => {
+              const isMostRecent = mostRecentVersion?.id === ver.id;
+              const isEdited = isMostRecent && ver.approval_status === "draft";
+              return (
+                <button
+                  key={ver.id}
+                  type="button"
+                  onClick={() => setSelectedVersionId(ver.id)}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors",
+                    activeVersion?.id === ver.id
+                      ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                      : "glass-subtle text-muted-foreground hover:text-foreground"
+                  )}
                 >
-                  {ver.approval_status}
-                </Badge>
-              </button>
-            ))}
+                  <span>v{ver.version_number}</span>
+                  <Badge variant="outline" className="text-[10px]">
+                    {getJobLabel(ver.job_description_id)}
+                  </Badge>
+                  <Badge
+                    variant={ver.approval_status === "approved" ? "success" : "warning"}
+                    className="text-[10px] capitalize"
+                  >
+                    {ver.approval_status}
+                  </Badge>
+                  {isEdited && (
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+                      ● Edited {formatUpdatedAt(ver.updated_at)}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </CardContent>
         ) : null}
       </Card>

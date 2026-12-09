@@ -1,6 +1,7 @@
 """Phase 8 template preview, PDF export, QA inspection, and download routes."""
 
 import asyncio
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import FileResponse
@@ -18,6 +19,7 @@ from app.core.config import settings
 from app.core.errors import ConflictError, NotFoundError
 from app.core.logging import audit_event
 from app.core.rate_limit import resolve_client_ip
+from app.core.security import safe_resolve_within
 from app.db.database import get_db
 from app.db.models.base import WorkflowStage
 from app.db.models.generated import GeneratedDocument
@@ -39,9 +41,6 @@ from app.schemas.export import (
 from app.services.docx_generator import generate_resume_docx
 from app.services.locks import project_lock_manager
 from app.services.pdf_generator import (
-    coerce_page_size,
-    coerce_template_id,
-    ensure_export_pdf_file,
     generate_resume_pdf,
     list_templates,
     render_resume_html,
@@ -344,18 +343,9 @@ async def download_exported_pdf(
         db=db,
     )
     record = await _get_export_or_404(project_id, export_id, db)
-    version = await _get_version_or_404(project_id, record.version_id, db)
     exports_dir = storage.get_exports_dir(project_id)
-    safe_path = await asyncio.to_thread(
-        ensure_export_pdf_file,
-        exports_dir=exports_dir,
-        pdf_path=record.pdf_path,
-        structured_json=version.structured_json,
-        template_id=record.template_id,
-        page_size=record.page_size,
-        ats_mode=record.ats_mode,
-    )
-    if safe_path is None or not safe_path.exists():
+    safe_path = safe_resolve_within(exports_dir, Path(record.pdf_path).name)
+    if not safe_path.exists():
         raise NotFoundError("Generated PDF file is missing on disk.", code="EXPORT_FILE_MISSING")
 
     disposition = "attachment" if download else "inline"
@@ -431,8 +421,18 @@ async def download_exported_docx(
     record = await _get_export_or_404(project_id, export_id, db)
     version = await _get_version_or_404(project_id, record.version_id, db)
     parsed = ParsedResume.model_validate(version.structured_json)
-    safe_template = coerce_template_id(record.template_id)
-    safe_size = coerce_page_size(record.page_size)
+    template_id: str = record.template_id
+    safe_template: TemplateId = (
+        template_id  # type: ignore[assignment]
+        if template_id in {"classic_professional", "modern_technical", "executive_professional"}
+        else "classic_professional"
+    )
+    page_size: str = record.page_size
+    safe_size: PageSize = (
+        page_size  # type: ignore[assignment]
+        if page_size in {"letter", "a4"}
+        else "letter"
+    )
     docx_bytes = await asyncio.to_thread(
         generate_resume_docx,
         parsed,

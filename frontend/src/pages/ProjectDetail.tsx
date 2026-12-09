@@ -811,6 +811,7 @@ export function ProjectDetail() {
         isAnalysisStale={project.is_analysis_stale}
         isScoreStale={project.is_score_stale}
         hasDraftOnly={hasDraftOnly}
+        rewriteBusy={rewriteBusy}
         activeSection={showReplaceUpload || !document ? "upload" : activeSection}
         hasDocument={Boolean(document?.parsed_json)}
         completedPhases={completedPhases}
@@ -836,6 +837,7 @@ export function ProjectDetail() {
             <Button
               size="sm"
               variant="outline"
+              disabled={rewriteBusy && currentSection.id === "rewrite"}
               onClick={() => openSection(nextSection.id)}
               className="h-7 px-3 text-xs"
             >
@@ -1141,7 +1143,10 @@ export function ProjectDetail() {
 
             <div className="flex flex-wrap items-center gap-2">
               {nextSection && currentSection.nextCta ? (
-                <Button onClick={() => openSection(nextSection.id)}>
+                <Button
+                  disabled={rewriteBusy && currentSection.id === "rewrite"}
+                  onClick={() => openSection(nextSection.id)}
+                >
                   {currentSection.nextCta}
                   <ArrowRight className="h-4 w-4" />
                 </Button>
