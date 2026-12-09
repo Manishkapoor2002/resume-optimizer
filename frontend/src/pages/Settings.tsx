@@ -109,7 +109,10 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
       setRegistry(updated);
       if (provider === "gemini") setPersonalKeyInput("");
       else setNemotronKeyInput("");
-      const hint = updated.user_api_key_hint ?? "saved";
+      const hint =
+        provider === "gemini"
+          ? (updated.gemini_user_key_hint ?? updated.user_api_key_hint ?? "saved")
+          : (updated.nemotron_user_key_hint ?? updated.user_api_key_hint ?? "saved");
       setKeyStatusMessage(
         `Personal ${provider.charAt(0).toUpperCase() + provider.slice(1)} API key (${hint}) encrypted and activated for your account.`
       );
@@ -205,6 +208,36 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
   const isAdmin = currentUser
     ? currentUser.role === "admin"
     : Boolean(registry?.is_admin_view || (registry?.tasks?.length ?? 0) > 0);
+
+  const geminiConfigured =
+    registry?.gemini_api_key_configured ??
+    (registry?.provider !== "nemotron" ? Boolean(registry?.api_key_configured) : false);
+  const geminiUserConfigured =
+    registry?.gemini_user_key_configured ??
+    (registry?.provider !== "nemotron" ? Boolean(registry?.user_api_key_configured) : false);
+  const geminiUserHint =
+    registry?.gemini_user_key_hint ??
+    (registry?.provider !== "nemotron" ? registry?.user_api_key_hint : null);
+  const geminiSource =
+    registry?.gemini_active_source ??
+    (registry?.provider !== "nemotron"
+      ? (registry?.active_key_source ?? (geminiConfigured ? "server" : "none"))
+      : "none");
+
+  const nemotronConfigured =
+    registry?.nemotron_api_key_configured ??
+    (registry?.provider === "nemotron" ? Boolean(registry?.api_key_configured) : false);
+  const nemotronUserConfigured =
+    registry?.nemotron_user_key_configured ??
+    (registry?.provider === "nemotron" ? Boolean(registry?.user_api_key_configured) : false);
+  const nemotronUserHint =
+    registry?.nemotron_user_key_hint ??
+    (registry?.provider === "nemotron" ? registry?.user_api_key_hint : null);
+  const nemotronSource =
+    registry?.nemotron_active_source ??
+    (registry?.provider === "nemotron"
+      ? (registry?.active_key_source ?? (nemotronConfigured ? "server" : "none"))
+      : "none");
 
   return (
     <div className="space-y-6 motion-safe:animate-fade-up">
@@ -327,10 +360,10 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
           <CardContent className="space-y-3.5 text-sm">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Effective Key Status</span>
-              {registry?.api_key_configured ? (
+              {geminiConfigured ? (
                 <Badge variant="success">
-                  {registry.active_key_source === "user"
-                    ? `Personal Key (${registry.user_api_key_hint ?? "saved"})`
+                  {geminiSource === "user"
+                    ? `Personal Key (${geminiUserHint ?? "saved"})`
                     : "Configured"}
                 </Badge>
               ) : (
@@ -339,20 +372,21 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Active Source</span>
-              <span className="font-mono text-xs capitalize">
-                {registry?.active_key_source ??
-                  (registry?.api_key_configured ? "server" : "none")}
-              </span>
+              <span className="font-mono text-xs capitalize">{geminiSource}</span>
             </div>
             {isAdmin ? (
               <>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Provider</span>
-                  <span className="font-mono text-xs">{registry?.provider}</span>
+                  <span className="font-mono text-xs">google-gemini</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Default Model</span>
-                  <span className="font-mono text-xs">{registry?.default_model}</span>
+                  <span className="font-mono text-xs">
+                    {registry?.provider === "gemini"
+                      ? registry?.default_model
+                      : "gemini-3.5-flash-lite"}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Timeout / Max Retries</span>
@@ -377,9 +411,9 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
                     <KeyRound className="h-3.5 w-3.5 text-primary" />
                     Personal Gemini API Key (Optional BYOK)
                   </label>
-                  {registry?.user_api_key_configured ? (
+                  {geminiUserConfigured ? (
                     <Badge variant="outline" className="font-mono text-[10px]">
-                      {registry.user_api_key_hint ?? "Saved"}
+                      {geminiUserHint ?? "Saved"}
                     </Badge>
                   ) : null}
                 </div>
@@ -396,7 +430,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
                     <KeyRound className="h-3.5 w-3.5" />
                     {savingKey === "gemini" ? "Saving..." : "Save Personal Key"}
                   </Button>
-                  {registry?.user_api_key_configured ? (
+                  {geminiUserConfigured ? (
                     <Button
                       type="button"
                       size="sm"
@@ -435,10 +469,10 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
           <CardContent className="space-y-3.5 text-sm">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Effective Key Status</span>
-              {registry?.api_key_configured ? (
+              {nemotronConfigured ? (
                 <Badge variant="success">
-                  {registry.active_key_source === "user"
-                    ? `Personal Key (${registry.user_api_key_hint ?? "saved"})`
+                  {nemotronSource === "user"
+                    ? `Personal Key (${nemotronUserHint ?? "saved"})`
                     : "Configured"}
                 </Badge>
               ) : (
@@ -447,20 +481,21 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Active Source</span>
-              <span className="font-mono text-xs capitalize">
-                {registry?.active_key_source ??
-                  (registry?.api_key_configured ? "server" : "none")}
-              </span>
+              <span className="font-mono text-xs capitalize">{nemotronSource}</span>
             </div>
             {isAdmin ? (
               <>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Provider</span>
-                  <span className="font-mono text-xs">{registry?.provider}</span>
+                  <span className="font-mono text-xs">nvidia-nemotron</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Default Model</span>
-                  <span className="font-mono text-xs">{registry?.default_model}</span>
+                  <span className="font-mono text-xs">
+                    {registry?.provider === "nemotron"
+                      ? registry?.default_model
+                      : "nvidia/nemotron-3-ultra"}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Timeout / Max Retries</span>
@@ -485,9 +520,9 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
                     <KeyRound className="h-3.5 w-3.5 text-primary" />
                     Personal Nemotron API Key (Optional BYOK)
                   </label>
-                  {registry?.user_api_key_configured ? (
+                  {nemotronUserConfigured ? (
                     <Badge variant="outline" className="font-mono text-[10px]">
-                      {registry.user_api_key_hint ?? "Saved"}
+                      {nemotronUserHint ?? "Saved"}
                     </Badge>
                   ) : null}
                 </div>
@@ -504,7 +539,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
                     <KeyRound className="h-3.5 w-3.5" />
                     {savingKey === "nemotron" ? "Saving..." : "Save Personal Key"}
                   </Button>
-                  {registry?.user_api_key_configured ? (
+                  {nemotronUserConfigured ? (
                     <Button
                       type="button"
                       size="sm"

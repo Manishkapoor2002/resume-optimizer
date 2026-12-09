@@ -1,7 +1,7 @@
 """Centralized AI router handling model resolution, retries, validation, and usage logging."""
 
 import time
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, settings
 from app.core.crypto import decrypt_secret
-from app.core.errors import AppError
+from app.core.errors import AppError, GeminiMalformedResponseError
 from app.core.logging import get_logger
 from app.db.models.project import ResumeProject
 from app.db.models.usage import AIUsageLog
@@ -45,8 +45,72 @@ _FALLBACK_ELIGIBLE_CODES = frozenset(
         "PROVIDER_RATE_LIMITED",
         "PROVIDER_MODEL_UNAVAILABLE",
         "PROVIDER_MALFORMED_RESPONSE",
+        "GEMINI_API_ERROR",
+        "GEMINI_PROVIDER_ERROR",
+        "GEMINI_TIMEOUT",
+        "GEMINI_RATE_LIMITED",
+        "GEMINI_MODEL_UNAVAILABLE",
+        "GEMINI_MALFORMED_RESPONSE",
     }
 )
+
+
+class _InjectedClientProvider(AIProvider):
+    """Adapter allowing legacy injected GeminiClient instances in AIRouter."""
+
+    def __init__(self, client: Any) -> None:
+        self._client = client
+
+    @property
+    def provider_name(self) -> str:
+        return "gemini"
+
+    def supports_json_schema(self) -> bool:
+        return True
+
+    def supports_thinking_config(self) -> bool:
+        return True
+
+    async def complete(
+        self,
+        *,
+        model: str,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float = 0.0,
+        max_tokens: int = 8192,
+        expect_json: bool = True,
+        response_schema: type[BaseModel] | None = None,
+        thinking_level: str | None = None,
+    ) -> AICompletionResult:
+        res = await self._client.complete(
+            model=model,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            expect_json=expect_json,
+            response_schema=response_schema,
+            thinking_level=thinking_level,
+        )
+        return AICompletionResult(
+            content=res.content,
+            model=res.model,
+            prompt_tokens=res.prompt_tokens,
+            completion_tokens=res.completion_tokens,
+            total_tokens=res.total_tokens,
+        )
+
+    async def test_connection(self, model: str) -> AICompletionResult:
+        return await self.complete(
+            model=model,
+            system_prompt='Return JSON: {"status": "ok"}',
+            user_prompt="ping",
+            temperature=0.0,
+            max_tokens=64,
+            expect_json=True,
+            response_schema=ConnectionTestSchema,
+        )
 
 
 class AIRouter:
@@ -57,10 +121,27 @@ class AIRouter:
         *,
         app_settings: Settings | None = None,
         registry: ModelRegistry | None = None,
+        client: Any | None = None,
     ) -> None:
         self._settings = app_settings or settings
         self._registry = registry or ModelRegistry(app_settings=self._settings)
         self._provider_registry = get_provider_registry(app_settings=self._settings)
+        self._injected_provider = _InjectedClientProvider(client) if client is not None else None
+
+    async def _resolve_user_id_for_call(
+        self,
+        *,
+        db: AsyncSession | None,
+        user_id: str | None,
+        project_id: str | None,
+    ) -> str | None:
+        if user_id is not None or db is None or project_id is None:
+            return user_id
+        return (
+            await db.execute(
+                select(ResumeProject.owner_id).where(ResumeProject.id == project_id)
+            )
+        ).scalar_one_or_none()
 
     async def _resolve_provider_for_call(
         self,
@@ -71,74 +152,124 @@ class AIRouter:
         project_id: str | None,
     ) -> AIProvider:
         """Resolve provider for task, with per-user API key and provider preference support."""
+        if self._injected_provider is not None:
+            return self._injected_provider
         task_cfg = self._registry.get_task_config(task)
-
-        # Resolve provider: user preference > task env override > global default
         provider_name = task_cfg.provider
-        if db is not None:
-            resolved_user_id = user_id
-            if resolved_user_id is None and project_id is not None:
-                resolved_user_id = (
-                    await db.execute(
-                        select(ResumeProject.owner_id).where(ResumeProject.id == project_id)
-                    )
-                ).scalar_one_or_none()
-            if resolved_user_id is not None:
-                user_provider = (
-                    await db.execute(
-                        select(User.default_ai_provider).where(User.id == resolved_user_id)
-                    )
-                ).scalar_one_or_none()
-                if user_provider:
-                    provider_name = user_provider
+        resolved_user_id = await self._resolve_user_id_for_call(
+            db=db, user_id=user_id, project_id=project_id
+        )
+
+        if db is not None and resolved_user_id is not None:
+            user_provider = (
+                await db.execute(
+                    select(User.default_ai_provider).where(User.id == resolved_user_id)
+                )
+            ).scalar_one_or_none()
+            if user_provider:
+                provider_name = user_provider
 
         provider = self._provider_registry.get_provider_for_task(provider_name)
-
-        # If no DB or custom client injected, return base provider
-        if db is None:
+        if db is None or resolved_user_id is None:
             return provider
 
-        # Try to get per-user API key for the provider
-        resolved_user_id = user_id
-        if resolved_user_id is None and project_id is not None:
-            resolved_user_id = (
-                await db.execute(
-                    select(ResumeProject.owner_id).where(ResumeProject.id == project_id)
-                )
-            ).scalar_one_or_none()
-        if resolved_user_id is None:
-            return provider
-
-        # Get user's encrypted API key for the provider
-        encrypted_key = None
-        if provider_name == "gemini":
-            encrypted_key = (
-                await db.execute(
-                    select(User.gemini_api_key_encrypted).where(User.id == resolved_user_id)
-                )
-            ).scalar_one_or_none()
-        elif task_cfg.provider == "nemotron":
-            encrypted_key = (
-                await db.execute(
-                    select(User.nemotron_api_key_encrypted).where(User.id == resolved_user_id)
-                )
-            ).scalar_one_or_none()
-
+        key_col = (
+            User.nemotron_api_key_encrypted
+            if provider_name == "nemotron"
+            else User.gemini_api_key_encrypted
+        )
+        encrypted_key = (
+            await db.execute(select(key_col).where(User.id == resolved_user_id))
+        ).scalar_one_or_none()
         if not encrypted_key:
             return provider
 
         user_api_key = decrypt_secret(encrypted_key)
-        # Create new provider instance with user's key
-        if task_cfg.provider == "gemini":
-            from app.services.ai.providers import GeminiProvider
-
-            return GeminiProvider(app_settings=self._settings, api_key_override=user_api_key)
-        elif task_cfg.provider == "nemotron":
+        if provider_name == "nemotron":
             from app.services.ai.providers import NemotronProvider
 
             return NemotronProvider(app_settings=self._settings, api_key_override=user_api_key)
+        from app.services.ai.providers import GeminiProvider
 
-        return provider
+        return GeminiProvider(app_settings=self._settings, api_key_override=user_api_key)
+
+    async def _resolve_client_for_call(
+        self,
+        *,
+        db: AsyncSession | None,
+        user_id: str | None,
+        project_id: str | None,
+    ) -> AIProvider:
+        """Backward-compatible alias for _resolve_provider_for_call."""
+        return await self._resolve_provider_for_call(
+            task=AITask.EXTRACTION,
+            db=db,
+            user_id=user_id,
+            project_id=project_id,
+        )
+
+    async def _execute_provider_with_repair(
+        self,
+        *,
+        provider: AIProvider,
+        provider_name: str,
+        model_name: str,
+        task_name: str,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+        max_tokens: int,
+        response_schema: type[SchemaT],
+    ) -> tuple[SchemaT, AICompletionResult]:
+        thinking_level = (
+            self._settings.ai_thinking_level if provider.supports_thinking_config() else None
+        )
+        retries = self._get_max_retries(provider_name)
+
+        async def run_once(prompt: str) -> AICompletionResult:
+            return await retry_async(
+                lambda: provider.complete(
+                    model=model_name,
+                    system_prompt=system_prompt,
+                    user_prompt=prompt,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    expect_json=True,
+                    response_schema=response_schema,
+                    thinking_level=thinking_level,
+                ),
+                max_retries=retries,
+            )
+
+        completion_res = await run_once(user_prompt)
+        try:
+            return validate_model_response(completion_res.content, response_schema), completion_res
+        except (ProviderMalformedResponseError, GeminiMalformedResponseError) as validation_error:
+            repair_prompt = (
+                "Your previous response failed JSON parsing or schema validation. "
+                "Return a corrected response as valid JSON matching the required schema. "
+                "Preserve its meaning and do not invent facts.\n"
+                f"Validation error: {validation_error.message}\n\n"
+                f"{wrap_untrusted_data('invalid_model_response', completion_res.content)}"
+            )
+            if len(repair_prompt) > self._settings.max_prompt_chars:
+                raise
+            logger.warning(
+                "Requesting one repair for malformed structured output",
+                task_type=task_name,
+                provider=provider_name,
+                model=completion_res.model,
+                error_code=validation_error.code,
+            )
+            repair_res = await run_once(repair_prompt)
+            combined_res = AICompletionResult(
+                content=repair_res.content,
+                model=repair_res.model,
+                prompt_tokens=completion_res.prompt_tokens + repair_res.prompt_tokens,
+                completion_tokens=completion_res.completion_tokens + repair_res.completion_tokens,
+                total_tokens=completion_res.total_tokens + repair_res.total_tokens,
+            )
+            return validate_model_response(combined_res.content, response_schema), combined_res
 
     async def generate_structured(
         self,
@@ -173,155 +304,59 @@ class AIRouter:
             )
             bounded_system_prompt = f"{system_prompt}\n\n{UNTRUSTED_DATA_DEFENSE_RULE}"
 
-            # Determine if provider supports thinking config
-            thinking_level = None
-            if active_provider.supports_thinking_config():
-                thinking_level = self._settings.ai_thinking_level
-
-            async def run_model_once(model_name: str, prompt: str) -> AICompletionResult:
-                return await retry_async(
-                    lambda: active_provider.complete(
-                        model=model_name,
-                        system_prompt=bounded_system_prompt,
-                        user_prompt=prompt,
-                        temperature=task_cfg.temperature,
-                        max_tokens=task_cfg.max_tokens,
-                        expect_json=True,
-                        response_schema=response_schema,
-                        thinking_level=thinking_level,
-                    ),
-                    max_retries=self._get_max_retries(task_cfg.provider),
-                )
-
-            async def complete_with_repair(
-                model_name: str, prompt: str
-            ) -> tuple[SchemaT, AICompletionResult]:
-                completion_res = await run_model_once(model_name, prompt)
-                try:
-                    parsed = validate_model_response(completion_res.content, response_schema)
-                    return parsed, completion_res
-                except ProviderMalformedResponseError as validation_error:
-                    repair_prompt = (
-                        "Your previous response failed JSON parsing or schema validation. "
-                        "Return a corrected response as valid JSON matching the required schema. "
-                        "Preserve its meaning and do not invent facts.\n"
-                        f"Validation error: {validation_error.message}\n\n"
-                        f"{wrap_untrusted_data('invalid_model_response', completion_res.content)}"
-                    )
-                    if len(repair_prompt) > self._settings.max_prompt_chars:
-                        raise
-                    logger.warning(
-                        "Requesting one repair for malformed structured output",
-                        task_type=task_cfg.task.value,
-                        provider=task_cfg.provider,
-                        model=completion_res.model,
-                        error_code=validation_error.code,
-                    )
-                    repair_res = await run_model_once(model_name, repair_prompt)
-                    combined_res = AICompletionResult(
-                        content=repair_res.content,
-                        model=repair_res.model,
-                        prompt_tokens=completion_res.prompt_tokens + repair_res.prompt_tokens,
-                        completion_tokens=(
-                            completion_res.completion_tokens + repair_res.completion_tokens
-                        ),
-                        total_tokens=completion_res.total_tokens + repair_res.total_tokens,
-                    )
-                    return (
-                        validate_model_response(combined_res.content, response_schema),
-                        combined_res,
-                    )
-
             try:
-                validated, result = await complete_with_repair(target_model, user_prompt)
+                validated, result = await self._execute_provider_with_repair(
+                    provider=active_provider,
+                    provider_name=active_provider.provider_name,
+                    model_name=target_model,
+                    task_name=task_cfg.task.value,
+                    system_prompt=bounded_system_prompt,
+                    user_prompt=user_prompt,
+                    temperature=task_cfg.temperature,
+                    max_tokens=task_cfg.max_tokens,
+                    response_schema=response_schema,
+                )
             except AppError as provider_error:
-                # Try fallback to default provider if different
-                fallback_provider_name = (
-                    "nemotron" if task_cfg.provider == "gemini" else "gemini"
-                )
-                fallback_provider = self._provider_registry.get_provider(fallback_provider_name)
-                fallback_model = self._settings.get_model_for_task(
-                    task_cfg.task.value, fallback_provider_name
-                )
-
-                if (
-                    fallback_provider
-                    and provider_error.code in _FALLBACK_ELIGIBLE_CODES
-                    and fallback_model
-                    and fallback_model != target_model
-                ):
-                    logger.warning(
-                        "Falling back to alternate provider after primary failure",
-                        task_type=task_cfg.task.value,
-                        primary_provider=task_cfg.provider,
-                        primary_model=target_model,
-                        fallback_provider=fallback_provider_name,
-                        fallback_model=fallback_model,
-                        error_code=provider_error.code,
-                    )
-                    # Retry with fallback provider
-                    active_provider = fallback_provider
-                    thinking_level = None
-                    if active_provider.supports_thinking_config():
-                        thinking_level = self._settings.ai_thinking_level
-
-                    async def run_fallback(model_name: str, prompt: str) -> AICompletionResult:
-                        return await retry_async(
-                            lambda: active_provider.complete(
-                                model=model_name,
-                                system_prompt=bounded_system_prompt,
-                                user_prompt=prompt,
-                                temperature=task_cfg.temperature,
-                                max_tokens=task_cfg.max_tokens,
-                                expect_json=True,
-                                response_schema=response_schema,
-                                thinking_level=thinking_level,
-                            ),
-                            max_retries=self._get_max_retries(fallback_provider_name),
-                        )
-
-                    async def complete_fallback_with_repair(
-                        model_name: str, prompt: str
-                    ) -> tuple[SchemaT, AICompletionResult]:
-                        completion_res = await run_fallback(model_name, prompt)
-                        try:
-                            parsed = validate_model_response(
-                                completion_res.content, response_schema
-                            )
-                            return parsed, completion_res
-                        except ProviderMalformedResponseError as validation_error:
-                            repair_prompt = (
-                                "Your previous response failed JSON parsing or schema validation. "
-                                "Return a corrected response as valid JSON matching the required schema. "
-                                "Preserve its meaning and do not invent facts.\n"
-                                f"Validation error: {validation_error.message}\n\n"
-                                f"{wrap_untrusted_data('invalid_model_response', completion_res.content)}"
-                            )
-                            if len(repair_prompt) > self._settings.max_prompt_chars:
-                                raise
-                            repair_res = await run_fallback(model_name, repair_prompt)
-                            combined_res = AICompletionResult(
-                                content=repair_res.content,
-                                model=repair_res.model,
-                                prompt_tokens=completion_res.prompt_tokens
-                                + repair_res.prompt_tokens,
-                                completion_tokens=(
-                                    completion_res.completion_tokens
-                                    + repair_res.completion_tokens
-                                ),
-                                total_tokens=completion_res.total_tokens
-                                + repair_res.total_tokens,
-                            )
-                            return (
-                                validate_model_response(combined_res.content, response_schema),
-                                combined_res,
-                            )
-
-                    validated, result = await complete_fallback_with_repair(
-                        fallback_model, user_prompt
-                    )
+                if self._injected_provider is not None:
+                    fallback_name = "gemini"
+                    fallback_provider: AIProvider | None = self._injected_provider
+                    fallback_model = self._settings.gemini_default_model
                 else:
+                    fallback_name = (
+                        "nemotron" if active_provider.provider_name == "gemini" else "gemini"
+                    )
+                    fallback_provider = self._provider_registry.get_provider(fallback_name)
+                    fallback_model = self._settings.get_model_for_task(
+                        task_cfg.task.value, fallback_name
+                    )
+                can_fallback = (
+                    fallback_provider is not None
+                    and provider_error.code in _FALLBACK_ELIGIBLE_CODES
+                    and bool(fallback_model)
+                    and fallback_model != target_model
+                )
+                if not can_fallback or fallback_provider is None:
                     raise
+                logger.warning(
+                    "Falling back to alternate provider after primary failure",
+                    task_type=task_cfg.task.value,
+                    primary_provider=active_provider.provider_name,
+                    primary_model=target_model,
+                    fallback_provider=fallback_name,
+                    fallback_model=fallback_model,
+                    error_code=provider_error.code,
+                )
+                validated, result = await self._execute_provider_with_repair(
+                    provider=fallback_provider,
+                    provider_name=fallback_name,
+                    model_name=fallback_model,
+                    task_name=task_cfg.task.value,
+                    system_prompt=bounded_system_prompt,
+                    user_prompt=user_prompt,
+                    temperature=task_cfg.temperature,
+                    max_tokens=task_cfg.max_tokens,
+                    response_schema=response_schema,
+                )
 
             latency_ms = int((time.perf_counter() - start) * 1000)
             await self._record_usage(
@@ -373,7 +408,11 @@ class AIRouter:
     ) -> AICompletionResult:
         """Perform a lightweight JSON completion to verify provider credentials & model."""
         provider_name = provider or self._settings.ai_default_provider
-        active_provider = self._provider_registry.get_provider(provider_name)
+        active_provider = (
+            self._injected_provider
+            if self._injected_provider is not None
+            else self._provider_registry.get_provider(provider_name)
+        )
 
         if not active_provider:
             raise AppError(

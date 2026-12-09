@@ -327,13 +327,13 @@ def test_task_model_registry_matches_user_gemini_defaults() -> None:
     registry = ModelRegistry(Settings(_env_file=None, gemini_api_key="AIzaTest"))  # type: ignore[call-arg]
     models = registry.get_task_model_map()
     assert models == {
-        "extraction": "gemini-3.5-flash-lite",
-        "analysis": "gemini-3-flash-preview",
-        "scoring": "gemini-3.5-flash-lite",
-        "feedback": "gemini-3-flash-preview",
-        "jd_matching": "gemini-3-flash-preview",
-        "rewrite": "gemini-3-flash-preview",
-        "evaluation": "gemini-3-flash-preview",
+        "extraction": {"provider": "gemini", "model": "gemini-3.5-flash-lite"},
+        "analysis": {"provider": "gemini", "model": "gemini-3-flash-preview"},
+        "scoring": {"provider": "gemini", "model": "gemini-3.5-flash-lite"},
+        "feedback": {"provider": "gemini", "model": "gemini-3-flash-preview"},
+        "jd_matching": {"provider": "gemini", "model": "gemini-3-flash-preview"},
+        "rewrite": {"provider": "gemini", "model": "gemini-3-flash-preview"},
+        "evaluation": {"provider": "gemini", "model": "gemini-3-flash-preview"},
     }
     assert registry.get_task_config(AITask.ANALYSIS).temperature == 1.0
     assert registry.get_task_config(AITask.SCORING).temperature == 0.0
