@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
 import type {
   CertificationItem,
   EducationItem,
@@ -31,11 +32,28 @@ export function ParsedResumeEditor({
 }: ParsedResumeEditorProps) {
   const [draft, setDraft] = React.useState<ParsedResume>(initialData);
   const [dirty, setDirty] = React.useState(false);
+  const [isFullscreen, setIsFullscreen] = React.useState(false);
+  const [showUnsavedConfirm, setShowUnsavedConfirm] = React.useState(false);
 
   React.useEffect(() => {
     setDraft(initialData);
     setDirty(false);
   }, [initialData]);
+
+  const handleCloseFullscreen = () => {
+    if (dirty) {
+      setShowUnsavedConfirm(true);
+    } else {
+      setIsFullscreen(false);
+    }
+  };
+
+  const handleSaveAndExit = async () => {
+    await onSave(draft);
+    setDirty(false);
+    setIsFullscreen(false);
+    setShowUnsavedConfirm(false);
+  };
 
   const updateDraft = (updater: (prev: ParsedResume) => ParsedResume) => {
     setDraft((prev) => updater(prev));
@@ -177,9 +195,10 @@ export function ParsedResumeEditor({
     }));
   };
 
-  return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+  // Render editor content (shared between inline and fullscreen)
+  const renderEditorContent = () => (
+    <>
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b pb-4">
         <div>
           <div className="flex items-center gap-2">
             <CardTitle className="text-base">Extracted Resume Structure</CardTitle>
@@ -193,7 +212,7 @@ export function ParsedResumeEditor({
           </CardDescription>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={onRunAiParse} disabled={parsingAi || saving}>
             <Sparkles className="h-3.5 w-3.5" />
             {parsingAi ? "Extracting..." : "Normalize with AI"}
@@ -205,7 +224,7 @@ export function ParsedResumeEditor({
         </div>
       </CardHeader>
 
-      <CardContent className="max-h-[640px] space-y-6 overflow-y-auto text-sm">
+      <CardContent className="space-y-6 overflow-y-auto text-sm">
         {/* Contact */}
         <section className="space-y-3">
           <h3 className="font-semibold text-foreground">Contact Information</h3>
@@ -492,6 +511,65 @@ export function ParsedResumeEditor({
           ))}
         </section>
       </CardContent>
-    </Card>
+    </>
+  );
+
+  return (
+    <>
+      {/* Inline Card (default view) */}
+      {!isFullscreen && (
+        <Card>
+          {renderEditorContent()}
+        </Card>
+      )}
+
+      {/* Full-screen Dialog */}
+      <Dialog
+        open={isFullscreen}
+        onClose={handleCloseFullscreen}
+        title="Extracted Resume Structure"
+        description="Inspect and correct extracted sections before analysis and scoring."
+        fullscreen
+        onFullscreenChange={setIsFullscreen}
+      >
+        <div className="flex flex-col h-full">
+          <div className="sticky top-0 z-10 bg-background border-b border-border/60 pb-4 mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Badge variant={aiNormalized ? "success" : "secondary"}>
+                  {aiNormalized ? "AI Normalized" : "Deterministic Pre-Parse"}
+                </Badge>
+                {dirty ? <Badge variant="warning">Unsaved Edits</Badge> : null}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" size="sm" onClick={onRunAiParse} disabled={parsingAi || saving}>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {parsingAi ? "Extracting..." : "Normalize with AI"}
+                </Button>
+                <Button size="sm" onClick={() => void onSave(draft)} disabled={saving || parsingAi}>
+                  <Save className="h-3.5 w-3.5" />
+                  {saving ? "Saving..." : "Save Changes"}
+                </Button>
+              </div>
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto text-sm">
+            {renderEditorContent()}
+          </div>
+        </div>
+      </Dialog>
+
+      {/* Unsaved changes confirmation dialog */}
+      <ConfirmDialog
+        open={showUnsavedConfirm}
+        onClose={() => setShowUnsavedConfirm(false)}
+        title="Unsaved Changes"
+        message="You have unsaved edits. Do you want to save them before closing, or discard your changes?"
+        onConfirm={handleSaveAndExit}
+        confirmText="Save & Exit"
+        cancelText="Discard & Exit"
+        variant="default"
+      />
+    </>
   );
 }
