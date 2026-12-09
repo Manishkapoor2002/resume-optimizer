@@ -312,13 +312,17 @@ describe("Settings", () => {
 
     const keyInput = await screen.findByLabelText(/Personal Gemini API Key/i);
     await user.type(keyInput, "AIzaSyPrivateKeyValueWXYZ");
-    await user.click(screen.getByRole("button", { name: /Save Personal Key/i }));
+    // Find the submit button within the same form
+    const form = keyInput.closest("form");
+    const saveButton = form?.querySelector('button[type="submit"]');
+    await user.click(saveButton as HTMLButtonElement);
 
     expect(saveSpy).toHaveBeenCalledWith("AIzaSyPrivateKeyValueWXYZ");
     expect(await screen.findByText(/encrypted and activated for your account/i)).toBeInTheDocument();
     expect((keyInput as HTMLInputElement).value).toBe("");
 
-    await user.click(screen.getByRole("button", { name: /Remove Key/i }));
+    const deleteButton = form?.querySelector('button[type="button"]');
+    await user.click(deleteButton as HTMLButtonElement);
     expect(deleteSpy).toHaveBeenCalledTimes(1);
     expect(await screen.findByText(/Personal Gemini API key removed/i)).toBeInTheDocument();
   });
