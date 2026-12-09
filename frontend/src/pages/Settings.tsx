@@ -494,7 +494,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
                   <span className="font-mono text-xs">
                     {registry?.provider === "nemotron"
                       ? registry?.default_model
-                      : "nvidia/nemotron-3-ultra"}
+                      : "nvidia/nemotron-3-ultra-550b-a55b"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">

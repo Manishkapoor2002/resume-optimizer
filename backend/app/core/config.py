@@ -108,7 +108,7 @@ class Settings(BaseSettings):
     nemotron_max_retries: int = 3
 
     # Nemotron Task Models (blank falls back to nemotron_default_model)
-    nemotron_default_model: str = "nvidia/nemotron-3-ultra"
+    nemotron_default_model: str = "nvidia/nemotron-3-ultra-550b-a55b"
     nemotron_extraction_model: str = ""
     nemotron_jd_matching_model: str = ""
     nemotron_analysis_model: str = ""
