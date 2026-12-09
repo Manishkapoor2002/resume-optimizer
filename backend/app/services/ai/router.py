@@ -70,9 +70,29 @@ class AIRouter:
         user_id: str | None,
         project_id: str | None,
     ) -> AIProvider:
-        """Resolve provider for task, with per-user API key support."""
+        """Resolve provider for task, with per-user API key and provider preference support."""
         task_cfg = self._registry.get_task_config(task)
-        provider = self._provider_registry.get_provider_for_task(task_cfg.provider)
+
+        # Resolve provider: user preference > task env override > global default
+        provider_name = task_cfg.provider
+        if db is not None:
+            resolved_user_id = user_id
+            if resolved_user_id is None and project_id is not None:
+                resolved_user_id = (
+                    await db.execute(
+                        select(ResumeProject.owner_id).where(ResumeProject.id == project_id)
+                    )
+                ).scalar_one_or_none()
+            if resolved_user_id is not None:
+                user_provider = (
+                    await db.execute(
+                        select(User.default_ai_provider).where(User.id == resolved_user_id)
+                    )
+                ).scalar_one_or_none()
+                if user_provider:
+                    provider_name = user_provider
+
+        provider = self._provider_registry.get_provider_for_task(provider_name)
 
         # If no DB or custom client injected, return base provider
         if db is None:
@@ -91,7 +111,7 @@ class AIRouter:
 
         # Get user's encrypted API key for the provider
         encrypted_key = None
-        if task_cfg.provider == "gemini":
+        if provider_name == "gemini":
             encrypted_key = (
                 await db.execute(
                     select(User.gemini_api_key_encrypted).where(User.id == resolved_user_id)

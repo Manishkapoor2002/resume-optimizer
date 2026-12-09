@@ -95,3 +95,16 @@ class AIProviderTestResponse(BaseModel):
     completion_tokens: int = 0
     total_tokens: int = 0
     message: str
+
+
+class UserDefaultProviderRequest(BaseModel):
+    """Payload for updating user's default AI provider preference."""
+
+    provider: Literal["gemini", "nemotron"]
+
+    @field_validator("provider")
+    @classmethod
+    def validate_provider(cls, value: str) -> str:
+        if value not in ("gemini", "nemotron"):
+            raise ValueError("Provider must be 'gemini' or 'nemotron'.")
+        return value

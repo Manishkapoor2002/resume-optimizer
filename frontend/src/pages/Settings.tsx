@@ -27,6 +27,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
   const [nemotronKeyInput, setNemotronKeyInput] = React.useState("");
   const [savingKey, setSavingKey] = React.useState<"gemini" | "nemotron" | false>(false);
   const [keyStatusMessage, setKeyStatusMessage] = React.useState<string | null>(null);
+  const [savingProvider, setSavingProvider] = React.useState(false);
 
   const loadSettings = React.useCallback(async () => {
     setLoading(true);
@@ -169,6 +170,34 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
     }
   };
 
+  const handleUpdateDefaultProvider = async (provider: "gemini" | "nemotron") => {
+    setSavingProvider(true);
+    setError(null);
+    setKeyStatusMessage(null);
+    try {
+      const updated = await apiClient.updateDefaultProvider(provider);
+      setRegistry(updated);
+      setKeyStatusMessage(`Default AI provider updated to ${provider.charAt(0).toUpperCase() + provider.slice(1)}.`);
+      await onRefreshHealth();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err
+          : new ApiClientError(
+              {
+                code: "PROVIDER_UPDATE_FAILED",
+                message: `Failed to update default AI provider.`,
+                retryable: true,
+                details: {},
+              },
+              0
+            )
+      );
+    } finally {
+      setSavingProvider(false);
+    }
+  };
+
   if (loading) {
     return <LoadingSpinner label="Loading AI & system settings..." />;
   }
@@ -228,6 +257,60 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
           <span>{keyStatusMessage}</span>
         </div>
       ) : null}
+
+      {/* Default AI Provider Selector */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Cpu className="h-4 w-4 text-primary" />
+            Default AI Provider
+          </CardTitle>
+          <CardDescription>
+            Choose which AI provider to use by default for all tasks. Requires a valid API key for the selected provider.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3.5 text-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-muted-foreground">Current Default Provider</span>
+            <Badge variant={registry?.provider === "nemotron" ? "default" : "secondary"}>
+              {registry?.provider === "nemotron" ? "NVIDIA Nemotron" : "Google Gemini"}
+            </Badge>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-muted-foreground">Active Provider</span>
+            <Badge variant={registry?.active_key_source === "user" ? "success" : "outline"}>
+              {registry?.active_key_source === "user" ? "Personal Key Active" : "Using Server Default"}
+            </Badge>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant={registry?.provider === "gemini" ? "default" : "outline"}
+              size="sm"
+              disabled={savingProvider || registry?.provider === "gemini"}
+              onClick={() => handleUpdateDefaultProvider("gemini")}
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              {savingProvider ? "Switching..." : "Use Google Gemini"}
+            </Button>
+            <Button
+              variant={registry?.provider === "nemotron" ? "default" : "outline"}
+              size="sm"
+              disabled={savingProvider || registry?.provider === "nemotron"}
+              onClick={() => handleUpdateDefaultProvider("nemotron")}
+            >
+              <Cpu className="h-3.5 w-3.5" />
+              {savingProvider ? "Switching..." : "Use NVIDIA Nemotron"}
+            </Button>
+          </div>
+          <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
+            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+            <span>
+              Your personal API key for the selected provider will be used. If no personal key is set,
+              the server default key will be used (if configured). Keys are encrypted and isolated to your account.
+            </span>
+          </p>
+        </CardContent>
+      </Card>
 
       <div className={isAdmin ? "grid gap-5 md:grid-cols-2" : "max-w-2xl"}>
         {/* Gemini API Section */}

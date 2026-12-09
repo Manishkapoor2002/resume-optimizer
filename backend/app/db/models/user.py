@@ -33,6 +33,7 @@ class User(UUIDTimestampMixin, Base):
     nemotron_key_updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    default_ai_provider: Mapped[str] = mapped_column(String(20), default="gemini", nullable=False)
 
     sessions: Mapped[list["UserSession"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True

@@ -23,6 +23,7 @@ from app.schemas.settings import (
     AIProviderTestResponse,
     ModelRegistryResponse,
     TaskModelInfo,
+    UserDefaultProviderRequest,
     UserGeminiKeyRequest,
     UserNemotronKeyRequest,
 )
@@ -258,3 +259,24 @@ async def test_ai_connection(
         total_tokens=result.total_tokens,
         message=f"Connected cleanly to {provider.upper()} API using model '{result.model}'.",
     )
+
+
+@router.put("/default-provider", response_model=ModelRegistryResponse)
+async def update_default_provider(
+    payload: UserDefaultProviderRequest,
+    request: Request,
+    current_user: User = Depends(enforce_general_rate_limit),
+    db: AsyncSession = Depends(get_db),
+) -> ModelRegistryResponse:
+    """Update the user's default AI provider preference."""
+    current_user.default_ai_provider = payload.provider
+    await db.commit()
+    await db.refresh(current_user)
+    audit_event(
+        "user_default_provider_updated",
+        user_id=current_user.id,
+        ip_address=resolve_client_ip(request),
+        outcome="success",
+        detail={"provider": payload.provider},
+    )
+    return _build_registry_response(current_user)

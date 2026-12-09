@@ -286,6 +286,13 @@ export const apiClient = {
     });
   },
 
+  updateDefaultProvider(provider: "gemini" | "nemotron"): Promise<ModelRegistryResponse> {
+    return request<ModelRegistryResponse>("/settings/default-provider", {
+      method: "PUT",
+      body: JSON.stringify({ provider }),
+    });
+  },
+
   uploadResume(
     projectId: string,
     file: File,
