@@ -128,7 +128,27 @@ export function ExportWorkspace({
     [versions]
   );
 
-  const defaultVersionId = approvedVersions[0]?.id ?? versions[0]?.id ?? "";
+  // Prefer most recently updated version (by updated_at) when no approved versions exist
+  const mostRecentVersion = React.useMemo(
+    () => [...versions].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())[0],
+    [versions]
+  );
+
+  const formatUpdatedAt = (dateStr: string) => {
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+    if (diffMins < 1) return "just now";
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return date.toLocaleDateString();
+  };
+
+  const defaultVersionId = approvedVersions[0]?.id ?? mostRecentVersion?.id ?? "";
   const [selectedVersionId, setSelectedVersionId] = React.useState<string>(defaultVersionId);
   const [templateId, setTemplateId] = React.useState<TemplateId>("classic_professional");
   const [pageSize, setPageSize] = React.useState<PageSize>("letter");
@@ -147,9 +167,9 @@ export function ExportWorkspace({
       return;
     }
     if (!selectedVersionId || !versions.some((v) => v.id === selectedVersionId)) {
-      setSelectedVersionId(approvedVersions[0]?.id ?? versions[0].id);
+      setSelectedVersionId(approvedVersions[0]?.id ?? mostRecentVersion?.id);
     }
-  }, [versions, approvedVersions, selectedVersionId]);
+  }, [versions, approvedVersions, mostRecentVersion, selectedVersionId]);
 
   React.useEffect(() => {
     if (exportsList.length === 0) {
@@ -384,11 +404,16 @@ export function ExportWorkspace({
                     onChange={(e) => handleVersionChange(e.target.value)}
                     className="glass-field h-10 w-full rounded-xl px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
                   >
-                    {versions.map((ver) => (
-                      <option key={ver.id} value={ver.id}>
-                        v{ver.version_number} ({ver.approval_status})
-                      </option>
-                    ))}
+                    {versions.map((ver) => {
+                      const isMostRecent = mostRecentVersion?.id === ver.id;
+                      const statusLabel = ver.approval_status === "approved" ? "Approved" : "Draft";
+                      const editedLabel = isMostRecent && ver.approval_status === "draft" ? ` • Edited ${formatUpdatedAt(ver.updated_at)}` : "";
+                      return (
+                        <option key={ver.id} value={ver.id}>
+                          v{ver.version_number} ({statusLabel}){editedLabel}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 

@@ -15,6 +15,7 @@ interface WorkflowStepperProps {
   isAnalysisStale?: boolean;
   isScoreStale?: boolean;
   hasDraftOnly?: boolean;
+  rewriteBusy?: boolean;
   activeSection?: WorkspaceSectionId | "upload";
   hasDocument?: boolean;
   completedPhases?: PhaseStatusMap;
@@ -26,6 +27,7 @@ export function WorkflowStepper({
   isAnalysisStale = false,
   isScoreStale = false,
   hasDraftOnly = false,
+  rewriteBusy = false,
   activeSection,
   hasDocument = false,
   completedPhases = {},
@@ -64,7 +66,11 @@ export function WorkflowStepper({
           const needsAttention =
             (phase.id === "audit" && (isAnalysisStale || isScoreStale)) ||
             (phase.id === "rewrite" && hasDraftOnly);
-          const canNavigate = Boolean(onSelectSection && (phase.id === "resume" || hasDocument));
+          const canNavigate = Boolean(
+            onSelectSection &&
+              (phase.id === "resume" || hasDocument) &&
+              !(phase.id === "rewrite" && rewriteBusy)
+          );
 
           const cardClasses = cn(
             "flex h-full min-w-[140px] w-full flex-col gap-1 rounded-2xl border p-3 text-left transition-[transform,background-color,border-color,box-shadow] duration-200 ease-apple-spring sm:min-w-0",
