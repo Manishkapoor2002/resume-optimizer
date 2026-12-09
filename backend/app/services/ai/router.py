@@ -143,6 +143,34 @@ class AIRouter:
             )
         ).scalar_one_or_none()
 
+    async def _build_user_provider(
+        self,
+        provider_name: str,
+        *,
+        db: AsyncSession | None,
+        user_id: str | None,
+    ) -> AIProvider | None:
+        if db is None or user_id is None:
+            return None
+        key_col = (
+            User.nemotron_api_key_encrypted
+            if provider_name == "nemotron"
+            else User.gemini_api_key_encrypted
+        )
+        encrypted_key = (
+            await db.execute(select(key_col).where(User.id == user_id))
+        ).scalar_one_or_none()
+        if not encrypted_key:
+            return None
+        user_api_key = decrypt_secret(encrypted_key)
+        if provider_name == "nemotron":
+            from app.services.ai.providers import NemotronProvider
+
+            return NemotronProvider(app_settings=self._settings, api_key_override=user_api_key)
+        from app.services.ai.providers import GeminiProvider
+
+        return GeminiProvider(app_settings=self._settings, api_key_override=user_api_key)
+
     async def _resolve_provider_for_call(
         self,
         *,
@@ -169,29 +197,12 @@ class AIRouter:
             if user_provider:
                 provider_name = user_provider
 
-        provider = self._provider_registry.get_provider_for_task(provider_name)
-        if db is None or resolved_user_id is None:
-            return provider
-
-        key_col = (
-            User.nemotron_api_key_encrypted
-            if provider_name == "nemotron"
-            else User.gemini_api_key_encrypted
+        user_override = await self._build_user_provider(
+            provider_name, db=db, user_id=resolved_user_id
         )
-        encrypted_key = (
-            await db.execute(select(key_col).where(User.id == resolved_user_id))
-        ).scalar_one_or_none()
-        if not encrypted_key:
-            return provider
-
-        user_api_key = decrypt_secret(encrypted_key)
-        if provider_name == "nemotron":
-            from app.services.ai.providers import NemotronProvider
-
-            return NemotronProvider(app_settings=self._settings, api_key_override=user_api_key)
-        from app.services.ai.providers import GeminiProvider
-
-        return GeminiProvider(app_settings=self._settings, api_key_override=user_api_key)
+        if user_override is not None:
+            return user_override
+        return self._provider_registry.get_provider_for_task(provider_name)
 
     async def _resolve_client_for_call(
         self,
@@ -408,11 +419,12 @@ class AIRouter:
     ) -> AICompletionResult:
         """Perform a lightweight JSON completion to verify provider credentials & model."""
         provider_name = provider or self._settings.ai_default_provider
-        active_provider = (
-            self._injected_provider
-            if self._injected_provider is not None
-            else self._provider_registry.get_provider(provider_name)
-        )
+        if self._injected_provider is not None:
+            active_provider: AIProvider | None = self._injected_provider
+        else:
+            active_provider = await self._build_user_provider(
+                provider_name, db=db, user_id=user_id
+            ) or self._provider_registry.get_provider(provider_name)
 
         if not active_provider:
             raise AppError(
