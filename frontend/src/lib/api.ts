@@ -34,6 +34,7 @@ import type {
   TemplateListResponse,
   TextPreviewResponse,
   UnmentionedSkillConfirmation,
+  AIProviderTestResponse,
 } from "@/types/api";
 
 const API_BASE = "/api/v1";
@@ -262,6 +263,26 @@ export const apiClient = {
     return request<GeminiTestResponse>("/settings/test-gemini", {
       method: "POST",
       body: JSON.stringify(model ? { model } : {}),
+    });
+  },
+
+  testConnection(provider: "gemini" | "nemotron", model?: string): Promise<AIProviderTestResponse> {
+    return request<AIProviderTestResponse>("/settings/test-connection", {
+      method: "POST",
+      body: JSON.stringify({ provider, model }),
+    });
+  },
+
+  saveNemotronKey(apiKey: string): Promise<ModelRegistryResponse> {
+    return request<ModelRegistryResponse>("/settings/nemotron-key", {
+      method: "PUT",
+      body: JSON.stringify({ api_key: apiKey }),
+    });
+  },
+
+  deleteNemotronKey(): Promise<ModelRegistryResponse> {
+    return request<ModelRegistryResponse>("/settings/nemotron-key", {
+      method: "DELETE",
     });
   },
 

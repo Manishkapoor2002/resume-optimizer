@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { ApiClientError, apiClient } from "@/lib/api";
 import { AuthContext } from "@/context/useAuth";
-import type { GeminiTestResponse, HealthResponse, ModelRegistryResponse } from "@/types/api";
+import type { HealthResponse, ModelRegistryResponse, AIProviderTestResponse } from "@/types/api";
 
 interface SettingsProps {
   health: HealthResponse | null;
@@ -21,10 +21,11 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
   const [registry, setRegistry] = React.useState<ModelRegistryResponse | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<ApiClientError | null>(null);
-  const [testing, setTesting] = React.useState(false);
-  const [testResult, setTestResult] = React.useState<GeminiTestResponse | null>(null);
+  const [testing, setTesting] = React.useState<"gemini" | "nemotron" | false>(false);
+  const [testResult, setTestResult] = React.useState<AIProviderTestResponse | null>(null);
   const [personalKeyInput, setPersonalKeyInput] = React.useState("");
-  const [savingKey, setSavingKey] = React.useState(false);
+  const [nemotronKeyInput, setNemotronKeyInput] = React.useState("");
+  const [savingKey, setSavingKey] = React.useState<"gemini" | "nemotron" | false>(false);
   const [keyStatusMessage, setKeyStatusMessage] = React.useState<string | null>(null);
 
   const loadSettings = React.useCallback(async () => {
@@ -51,12 +52,12 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
     void loadSettings();
   }, [loadSettings]);
 
-  const handleTestConnection = async () => {
-    setTesting(true);
+  const handleTestConnection = async (provider: "gemini" | "nemotron") => {
+    setTesting(provider);
     setError(null);
     setTestResult(null);
     try {
-      const result = await apiClient.testGemini();
+      const result = await apiClient.testConnection(provider);
       setTestResult(result);
     } catch (err) {
       setError(
@@ -65,7 +66,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
           : new ApiClientError(
               {
                 code: "TEST_FAILED",
-                message: "Gemini API connection test failed.",
+                message: `${provider.charAt(0).toUpperCase() + provider.slice(1)} API connection test failed.`,
                 retryable: true,
                 details: {},
               },
@@ -77,15 +78,16 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
     }
   };
 
-  const handleSavePersonalKey = async (event: React.FormEvent) => {
+  const handleSavePersonalKey = async (provider: "gemini" | "nemotron", event: React.FormEvent) => {
     event.preventDefault();
-    const cleaned = personalKeyInput.trim();
+    const input = provider === "gemini" ? personalKeyInput : nemotronKeyInput;
+    const cleaned = input.trim();
     if (cleaned.length < 10 || /\s/.test(cleaned)) {
       setError(
         new ApiClientError(
           {
             code: "INVALID_API_KEY",
-            message: "Enter a valid Gemini API key (at least 10 characters with no spaces).",
+            message: `Enter a valid ${provider.charAt(0).toUpperCase() + provider.slice(1)} API key (at least 10 characters with no spaces).`,
             retryable: false,
             details: {},
           },
@@ -95,16 +97,20 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
       return;
     }
 
-    setSavingKey(true);
+    setSavingKey(provider);
     setError(null);
     setKeyStatusMessage(null);
     setTestResult(null);
     try {
-      const updated = await apiClient.saveGeminiKey(cleaned);
+      const updated = provider === "gemini"
+        ? await apiClient.saveGeminiKey(cleaned)
+        : await apiClient.saveNemotronKey(cleaned);
       setRegistry(updated);
-      setPersonalKeyInput("");
+      if (provider === "gemini") setPersonalKeyInput("");
+      else setNemotronKeyInput("");
+      const hint = updated.user_api_key_hint ?? "saved";
       setKeyStatusMessage(
-        `Personal Gemini API key (${updated.user_api_key_hint ?? "saved"}) encrypted and activated for your account.`
+        `Personal ${provider.charAt(0).toUpperCase() + provider.slice(1)} API key (${hint}) encrypted and activated for your account.`
       );
       await onRefreshHealth();
     } catch (err) {
@@ -114,7 +120,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
           : new ApiClientError(
               {
                 code: "KEY_SAVE_FAILED",
-                message: "Failed to save personal Gemini API key.",
+                message: `Failed to save personal ${provider.charAt(0).toUpperCase() + provider.slice(1)} API key.`,
                 retryable: true,
                 details: {},
               },
@@ -126,19 +132,22 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
     }
   };
 
-  const handleDeletePersonalKey = async () => {
-    setSavingKey(true);
+  const handleDeletePersonalKey = async (provider: "gemini" | "nemotron") => {
+    setSavingKey(provider);
     setError(null);
     setKeyStatusMessage(null);
     setTestResult(null);
     try {
-      const updated = await apiClient.deleteGeminiKey();
+      const updated = provider === "gemini"
+        ? await apiClient.deleteGeminiKey()
+        : await apiClient.deleteNemotronKey();
       setRegistry(updated);
-      setPersonalKeyInput("");
+      if (provider === "gemini") setPersonalKeyInput("");
+      else setNemotronKeyInput("");
       setKeyStatusMessage(
         updated.server_api_key_configured
-          ? "Personal key removed. Requests will fall back to the server Gemini key."
-          : "Personal Gemini API key removed."
+          ? `Personal ${provider} key removed. Requests will fall back to the server ${provider} key.`
+          : `Personal ${provider.charAt(0).toUpperCase() + provider.slice(1)} API key removed.`
       );
       await onRefreshHealth();
     } catch (err) {
@@ -148,7 +157,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
           : new ApiClientError(
               {
                 code: "KEY_DELETE_FAILED",
-                message: "Failed to remove personal Gemini API key.",
+                message: `Failed to remove personal ${provider.charAt(0).toUpperCase() + provider.slice(1)} API key.`,
                 retryable: true,
                 details: {},
               },
@@ -191,7 +200,7 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
           code={error.code}
           message={error.message}
           retryable={error.retryable}
-          onRetry={handleTestConnection}
+          onRetry={() => handleTestConnection(registry?.provider === "nemotron" ? "nemotron" : "gemini")}
           onDismiss={() => setError(null)}
         />
       ) : null}
@@ -221,9 +230,13 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
       ) : null}
 
       <div className={isAdmin ? "grid gap-5 md:grid-cols-2" : "max-w-2xl"}>
+        {/* Gemini API Section */}
         <Card>
           <CardHeader>
-            <CardTitle>Google Gemini API Connection</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-primary" />
+              Google Gemini API Connection
+            </CardTitle>
             <CardDescription>
               Keys are encrypted on the backend and never exposed back to the browser.
             </CardDescription>
@@ -266,13 +279,13 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
                 </div>
               </>
             ) : null}
-            <Button onClick={handleTestConnection} disabled={testing} className="mt-2 w-full">
+            <Button onClick={() => handleTestConnection("gemini")} disabled={testing === "gemini"} className="mt-2 w-full">
               <PlugZap className="h-4 w-4" />
-              {testing ? "Testing Gemini API..." : "Test Gemini Connection"}
+              {testing === "gemini" ? "Testing Gemini..." : "Test Gemini Connection"}
             </Button>
 
             <div className="border-t border-border/60 pt-4">
-              <form onSubmit={handleSavePersonalKey} noValidate className="space-y-3">
+              <form onSubmit={(e) => handleSavePersonalKey("gemini", e)} noValidate className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="personal-gemini-key"
@@ -296,17 +309,125 @@ export function Settings({ health, onRefreshHealth }: SettingsProps) {
                   placeholder="AIza... (replaces server key for your account)"
                 />
                 <div className="flex flex-wrap gap-2">
-                  <Button type="submit" size="sm" variant="outline" disabled={savingKey}>
+                  <Button type="submit" size="sm" variant="outline" disabled={savingKey === "gemini"}>
                     <KeyRound className="h-3.5 w-3.5" />
-                    {savingKey ? "Saving..." : "Save Personal Key"}
+                    {savingKey === "gemini" ? "Saving..." : "Save Personal Key"}
                   </Button>
                   {registry?.user_api_key_configured ? (
                     <Button
                       type="button"
                       size="sm"
                       variant="ghost"
-                      disabled={savingKey}
-                      onClick={() => void handleDeletePersonalKey()}
+                      disabled={savingKey === "gemini"}
+                      onClick={() => void handleDeletePersonalKey("gemini")}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remove Key
+                    </Button>
+                  ) : null}
+                </div>
+                <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span>
+                    Encrypted with server-side secret before storage, never echoed back in API
+                    responses, and isolated strictly to your projects.
+                  </span>
+                </p>
+              </form>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Nemotron API Section */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Cpu className="h-4 w-4 text-primary" />
+              NVIDIA Nemotron API Connection
+            </CardTitle>
+            <CardDescription>
+              Keys are encrypted on the backend and never exposed back to the browser.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3.5 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Effective Key Status</span>
+              {registry?.api_key_configured ? (
+                <Badge variant="success">
+                  {registry.active_key_source === "user"
+                    ? `Personal Key (${registry.user_api_key_hint ?? "saved"})`
+                    : "Configured"}
+                </Badge>
+              ) : (
+                <Badge variant="destructive">Not Configured</Badge>
+              )}
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Active Source</span>
+              <span className="font-mono text-xs capitalize">
+                {registry?.active_key_source ??
+                  (registry?.api_key_configured ? "server" : "none")}
+              </span>
+            </div>
+            {isAdmin ? (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Provider</span>
+                  <span className="font-mono text-xs">{registry?.provider}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Default Model</span>
+                  <span className="font-mono text-xs">{registry?.default_model}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Timeout / Max Retries</span>
+                  <span className="font-mono text-xs tabular-nums">
+                    {registry?.timeout_seconds}s / {registry?.max_retries}
+                  </span>
+                </div>
+              </>
+            ) : null}
+            <Button onClick={() => handleTestConnection("nemotron")} disabled={testing === "nemotron"} className="mt-2 w-full">
+              <PlugZap className="h-4 w-4" />
+              {testing === "nemotron" ? "Testing Nemotron..." : "Test Nemotron Connection"}
+            </Button>
+
+            <div className="border-t border-border/60 pt-4">
+              <form onSubmit={(e) => handleSavePersonalKey("nemotron", e)} noValidate className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="personal-nemotron-key"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-foreground"
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-primary" />
+                    Personal Nemotron API Key (Optional BYOK)
+                  </label>
+                  {registry?.user_api_key_configured ? (
+                    <Badge variant="outline" className="font-mono text-[10px]">
+                      {registry.user_api_key_hint ?? "Saved"}
+                    </Badge>
+                  ) : null}
+                </div>
+                <Input
+                  id="personal-nemotron-key"
+                  type="password"
+                  autoComplete="off"
+                  value={nemotronKeyInput}
+                  onChange={(e) => setNemotronKeyInput(e.target.value)}
+                  placeholder="nvapi-... (replaces server key for your account)"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" size="sm" variant="outline" disabled={savingKey === "nemotron"}>
+                    <KeyRound className="h-3.5 w-3.5" />
+                    {savingKey === "nemotron" ? "Saving..." : "Save Personal Key"}
+                  </Button>
+                  {registry?.user_api_key_configured ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={savingKey === "nemotron"}
+                      onClick={() => void handleDeletePersonalKey("nemotron")}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       Remove Key
