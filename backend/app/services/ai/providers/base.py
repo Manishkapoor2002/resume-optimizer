@@ -38,6 +38,7 @@ class AIProvider(ABC):
         max_tokens: int = 8192,
         expect_json: bool = True,
         response_schema: type[BaseModel] | None = None,
+        thinking_level: str | None = None,
     ) -> AICompletionResult:
         """Send a generation request and return normalized result."""
         ...

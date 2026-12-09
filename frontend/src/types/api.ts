@@ -125,6 +125,14 @@ export interface ModelRegistryResponse {
   timeout_seconds?: number | null;
   max_retries?: number | null;
   tasks: TaskModelInfo[];
+  gemini_api_key_configured?: boolean;
+  gemini_user_key_configured?: boolean;
+  gemini_user_key_hint?: string | null;
+  gemini_active_source?: "user" | "server" | "none";
+  nemotron_api_key_configured?: boolean;
+  nemotron_user_key_configured?: boolean;
+  nemotron_user_key_hint?: string | null;
+  nemotron_active_source?: "user" | "server" | "none";
 }
 
 export interface GeminiTestResponse {

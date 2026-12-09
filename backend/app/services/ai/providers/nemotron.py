@@ -1,8 +1,6 @@
 """NVIDIA Nemotron provider implementation using OpenAI-compatible API."""
 
-import json
-import logging
-from typing import Any
+from typing import Any, cast
 
 import httpx
 from openai import AsyncOpenAI
@@ -119,10 +117,10 @@ class NemotronProvider(AIProvider):
         try:
             completion: ChatCompletion = await client.chat.completions.create(
                 model=model,
-                messages=messages,
+                messages=cast(Any, messages),
                 temperature=temperature,
                 max_tokens=max_tokens,
-                response_format=response_format,
+                response_format=cast(Any, response_format),
             )
         except Exception as exc:
             raise _translate_error(exc, model) from exc

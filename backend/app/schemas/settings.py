@@ -33,6 +33,14 @@ class ModelRegistryResponse(BaseModel):
     timeout_seconds: int | None = None
     max_retries: int | None = None
     tasks: list[TaskModelInfo] = Field(default_factory=list)
+    gemini_api_key_configured: bool = False
+    gemini_user_key_configured: bool = False
+    gemini_user_key_hint: str | None = None
+    gemini_active_source: Literal["user", "server", "none"] = "none"
+    nemotron_api_key_configured: bool = False
+    nemotron_user_key_configured: bool = False
+    nemotron_user_key_hint: str | None = None
+    nemotron_active_source: Literal["user", "server", "none"] = "none"
 
 
 class AdminSettingsResponse(ModelRegistryResponse):

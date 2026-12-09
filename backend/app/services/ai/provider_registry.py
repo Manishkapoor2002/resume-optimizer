@@ -3,11 +3,9 @@
 from typing import Any
 
 from app.core.config import Settings, settings
-from app.services.ai.providers import (
-    AIProvider,
-    GeminiProvider,
-    NemotronProvider,
-)
+from app.services.ai.providers.base import AIProvider
+from app.services.ai.providers.gemini import GeminiProvider
+from app.services.ai.providers.nemotron import NemotronProvider
 
 logger = __import__("logging").getLogger(__name__)
 

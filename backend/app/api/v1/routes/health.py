@@ -87,7 +87,11 @@ async def get_health(
         gemini=GeminiStatus(
             api_key_configured=settings.gemini_configured or user_has_key,
             default_model=settings.gemini_default_model if is_admin else "",
-            task_models=registry.get_task_model_map() if is_admin else {},
+            task_models=(
+                {k: v["model"] for k, v in registry.get_task_model_map().items()}
+                if is_admin
+                else {}
+            ),
         ),
         capabilities=capabilities,
     )

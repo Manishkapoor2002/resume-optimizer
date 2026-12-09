@@ -44,18 +44,23 @@ def _build_registry_response(current_user: User) -> ModelRegistryResponse:
     server_has_gemini = settings.gemini_configured
     server_has_nemotron = settings.nemotron_configured
 
-    # Determine active source based on default provider
-    default_provider = settings.ai_default_provider
+    gemini_source: Literal["user", "server", "none"] = (
+        "user" if user_has_gemini else ("server" if server_has_gemini else "none")
+    )
+    nemotron_source: Literal["user", "server", "none"] = (
+        "user" if user_has_nemotron else ("server" if server_has_nemotron else "none")
+    )
+
+    default_provider = current_user.default_ai_provider or settings.ai_default_provider
     if default_provider == "nemotron":
         user_has_key = user_has_nemotron
         server_has_key = server_has_nemotron
+        active_source = nemotron_source
     else:
         user_has_key = user_has_gemini
         server_has_key = server_has_gemini
+        active_source = gemini_source
 
-    active_source: Literal["user", "server", "none"] = (
-        "user" if user_has_key else ("server" if server_has_key else "none")
-    )
     is_admin = current_user.role == "admin"
     tasks: list[TaskModelInfo] = []
     if is_admin:
@@ -88,7 +93,9 @@ def _build_registry_response(current_user: User) -> ModelRegistryResponse:
         server_api_key_configured=server_has_key if is_admin else False,
         active_key_source=active_source,
         provider=default_provider,
-        default_model=settings.get_model_for_task("extraction") if is_admin else None,
+        default_model=settings.get_model_for_task("extraction", provider=default_provider)
+        if is_admin
+        else None,
         timeout_seconds=(
             settings.nemotron_timeout_seconds
             if default_provider == "nemotron"
@@ -104,6 +111,14 @@ def _build_registry_response(current_user: User) -> ModelRegistryResponse:
         if is_admin
         else None,
         tasks=tasks,
+        gemini_api_key_configured=user_has_gemini or server_has_gemini,
+        gemini_user_key_configured=user_has_gemini,
+        gemini_user_key_hint=current_user.gemini_key_hint if user_has_gemini else None,
+        gemini_active_source=gemini_source,
+        nemotron_api_key_configured=user_has_nemotron or server_has_nemotron,
+        nemotron_user_key_configured=user_has_nemotron,
+        nemotron_user_key_hint=current_user.nemotron_key_hint if user_has_nemotron else None,
+        nemotron_active_source=nemotron_source,
     )
 
 
@@ -223,6 +238,7 @@ async def delete_personal_nemotron_key(
 
 
 @router.post("/test-connection", response_model=AIProviderTestResponse)
+@router.post("/test-gemini", response_model=AIProviderTestResponse, include_in_schema=False)
 async def test_ai_connection(
     request: Request,
     payload: AIProviderTestRequest | None = None,
@@ -277,6 +293,6 @@ async def update_default_provider(
         user_id=current_user.id,
         ip_address=resolve_client_ip(request),
         outcome="success",
-        detail={"provider": payload.provider},
+        detail=f"provider={payload.provider}",
     )
     return _build_registry_response(current_user)
