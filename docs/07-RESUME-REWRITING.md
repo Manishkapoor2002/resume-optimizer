@@ -1,3 +1,5 @@
+> Provider contract update (2026-12-31): Gemini and NVIDIA Nemotron are supported through the centralized AI router. References below to OpenRouter and OPENROUTER_* describe the original design and are superseded by [the current provider contract](PROVIDER-CONTRACT.md).
+
 # 07-RESUME-REWRITING.md — Phase 7: Complete Resume Rewriting
 
 ## Objective
@@ -91,3 +93,7 @@ To guarantee **zero loss of user edits** between Phase 7 editing and Phase 8 PDF
 - Version history and restoration work accurately.
 - All rewritten claims trace back to verified candidate information or approved proposals.
 - Explicit approval is enforced before PDF export, and edits reset approval status cleanly.
+
+## Factual validation repair
+
+Before saving AI rewrites or section regenerations, validate protected employment, education, certification, project and publication identity fields. Reject unsupported structured skills and numeric tokens with `REWRITE_UNVERIFIED_FACTS`. Approved proposal evidence and confirmed job skills may support additional skills/metrics. This guard supplements review; it cannot establish semantic truth of arbitrary prose. Restoration is serialized with generation, and database uniqueness enforces `(project_id, version_number)`.

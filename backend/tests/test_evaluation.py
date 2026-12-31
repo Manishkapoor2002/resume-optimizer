@@ -393,3 +393,13 @@ async def test_final_evaluation_reads_real_pdf_computes_deltas_and_preserves_his
     )
     assert len(orig_rows) == 1
     assert orig_rows[0].overall_score == baseline_report.overall_score
+
+    # A stale baseline must not appear in a new comparison.
+    orig_rows[0].is_stale = True
+    await test_db_session.commit()
+    response = await api_client.post(
+        f"/api/v1/projects/{project.id}/evaluations", json={"export_id": export_row.id}
+    )
+    assert response.status_code == 201
+    assert response.json()["original_overall_score"] is None
+    assert response.json()["overall_delta"] is None

@@ -45,7 +45,7 @@ def inspect_generated_pdf(
             for i in range(page_count)
         )
         selectable_text = bool(extracted_text.strip())
-        recall = _compute_word_recall(normalized_source, extracted_text)
+        recall = compute_word_recall(normalized_source, extracted_text)
         missing_headings = _find_missing_headings(normalized_source, extracted_text)
         embedded_fonts = _collect_embedded_fonts(doc)
         fonts_ok = len(embedded_fonts) > 0
@@ -133,7 +133,7 @@ def _append_entry_chunks(chunks: list[str], resume: ParsedResume) -> None:
         chunks.extend([extra.title, *extra.items])
 
 
-def _compute_word_recall(resume: ParsedResume, extracted_text: str) -> float:
+def compute_word_recall(resume: ParsedResume, extracted_text: str) -> float:
     source_tokens = _source_resume_tokens(resume)
     if not source_tokens:
         return 1.0

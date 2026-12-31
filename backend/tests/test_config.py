@@ -87,7 +87,9 @@ def test_cors_rejects_wildcard_and_invalid_origins() -> None:
 
 
 def test_production_runtime_security_validation_fails_closed() -> None:
-    bad_prod = Settings(app_env="production", gemini_api_key="AIzaTest")
+    bad_prod = Settings(
+        _env_file=None, app_env="production", gemini_api_key="AIzaTest", auth_secret_key=""
+    )
     with pytest.raises(ValueError, match="AUTH_SECRET_KEY"):
         bad_prod.validate_runtime_security()
 

@@ -1,5 +1,6 @@
 """Complete resume rewriting and per-section regeneration service (Phase 7)."""
 
+import json
 from typing import Any
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
@@ -31,6 +32,7 @@ from app.services.job_matcher import summarize_approved_proposals
 from app.services.resume_analyzer import mask_parsed_resume_pii
 from app.services.resume_formatting import normalize_resume_for_export
 from app.services.resume_markdown import structured_to_markdown
+from app.services.rewrite_validation import validate_rewrite_facts
 
 
 class _RawSectionRegenerateOutput(BaseModel):
@@ -127,6 +129,14 @@ async def rewrite_full_resume(
             update={"contact": verified_profile.contact.model_copy()}
         )
     )
+    validate_rewrite_facts(
+        verified_profile,
+        rewritten_structured,
+        [
+            json.dumps(summarize_approved_proposals(proposals)),
+            json.dumps(job_ctx.get("confirmed_unmentioned_skills", [])) if job_ctx else "",
+        ],
+    )
     markdown = structured_to_markdown(rewritten_structured)
     return rewritten_structured, markdown, ai_output.change_summary
 
@@ -169,6 +179,7 @@ async def regenerate_resume_section(
             section_data=raw_out.section_data,
         )
     )
+    validate_rewrite_facts(current_structured, merged, [verified_profile.model_dump_json()])
     markdown = structured_to_markdown(merged)
     return merged, markdown, raw_out.change_summary
 

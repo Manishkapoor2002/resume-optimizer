@@ -238,18 +238,18 @@ async def generate_pdf_export(
     storage: StorageService = Depends(get_storage_service),
 ) -> GeneratedDocumentResponse:
     """Generate a PDF file from an approved ResumeVersion and run automated PyMuPDF QA checks."""
-    version = await _get_version_or_404(project.id, payload.version_id, db)
-
-    if version.approval_status != "approved":
-        raise ConflictError(
-            "Approve this resume version before generating a PDF export.",
-            code="VERSION_NOT_APPROVED",
-            details={"version_id": version.id, "approval_status": version.approval_status},
-        )
-
-    parsed = ParsedResume.model_validate(version.structured_json)
-
     async with project_lock_manager.acquire(project.id):
+        version = await _get_version_or_404(project.id, payload.version_id, db)
+
+        if version.approval_status != "approved":
+            raise ConflictError(
+                "Approve this resume version before generating a PDF export.",
+                code="VERSION_NOT_APPROVED",
+                details={"version_id": version.id, "approval_status": version.approval_status},
+            )
+
+        parsed = ParsedResume.model_validate(version.structured_json)
+
         output_path = storage.allocate_export_path(
             project.id,
             version.version_number,
@@ -276,6 +276,8 @@ async def generate_pdf_export(
         record = GeneratedDocument(
             project_id=project.id,
             version_id=version.id,
+            structured_snapshot=parsed.model_dump(mode="json"),
+            markdown_snapshot=version.markdown_content,
             template_id=payload.template_id,
             page_size=payload.page_size,
             ats_mode=payload.ats_mode,
@@ -377,7 +379,9 @@ async def download_exported_markdown(
     version = await _get_version_or_404(project_id, record.version_id, db)
     filename = f"resume_v{version.version_number}.md"
     return Response(
-        content=version.markdown_content,
+        content=record.markdown_snapshot
+        if record.markdown_snapshot is not None
+        else version.markdown_content,
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -420,7 +424,7 @@ async def download_exported_docx(
     )
     record = await _get_export_or_404(project_id, export_id, db)
     version = await _get_version_or_404(project_id, record.version_id, db)
-    parsed = ParsedResume.model_validate(version.structured_json)
+    parsed = ParsedResume.model_validate(record.structured_snapshot or version.structured_json)
     template_id: str = record.template_id
     safe_template: TemplateId = (
         template_id  # type: ignore[assignment]

@@ -6,7 +6,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NotFoundError
+from app.core.errors import ConflictError, NotFoundError
 from app.core.security import safe_resolve_within
 from app.db.models.analysis import ResumeAnalysis
 from app.db.models.base import WorkflowStage
@@ -31,6 +31,7 @@ from app.services.ai.model_config import AITask
 from app.services.ai.router import AIRouter
 from app.services.documents.extractor import ExtractionResult, extract_document_text
 from app.services.job_matcher import match_resume_to_jd
+from app.services.pdf_qa import compute_word_recall
 from app.services.resume_analyzer import compute_deterministic_signals
 from app.services.resume_scoring import score_resume
 from app.services.storage import StorageService
@@ -130,9 +131,7 @@ def to_final_evaluation_item(record: ResumeScore) -> FinalEvaluationItem:
         jd_align = None
         version_number = None
 
-    overall_delta = (
-        (record.overall_score - orig_overall) if orig_overall is not None else None
-    )
+    overall_delta = (record.overall_score - orig_overall) if orig_overall is not None else None
     return FinalEvaluationItem(
         id=record.id,
         project_id=record.project_id,
@@ -171,7 +170,14 @@ async def evaluate_final_export(
         )
 
     extraction = await asyncio.to_thread(extract_document_text, safe_pdf_path, ".pdf")
-    version_parsed = ParsedResume.model_validate(version.structured_json)
+    version_parsed = ParsedResume.model_validate(
+        export_record.structured_snapshot or version.structured_json
+    )
+    if compute_word_recall(version_parsed, extraction.text) < 0.95:
+        raise ConflictError(
+            "PDF content is incomplete. Regenerate the export before evaluation.",
+            code="EXPORT_CONTENT_INCOMPLETE",
+        )
     signals = compute_deterministic_signals(version_parsed, extraction.text)
 
     analysis_report = (

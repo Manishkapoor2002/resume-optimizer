@@ -109,6 +109,7 @@ async def run_final_evaluation(
             .where(
                 ResumeScore.project_id == project.id,
                 ResumeScore.evaluation_target == "original",
+                ResumeScore.is_stale.is_(False),
             )
             .order_by(ResumeScore.created_at.desc())
             .limit(1)

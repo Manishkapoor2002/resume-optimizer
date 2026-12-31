@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.deps import get_owned_project_or_404
 from app.core.auth import get_current_user
 from app.core.config import settings
+from app.core.errors import ConflictError
 from app.core.logging import audit_event
 from app.core.rate_limit import enforce_rate_limit, resolve_client_ip
 from app.db.database import get_db
@@ -19,6 +20,7 @@ from app.schemas.project import (
     ProjectResponse,
     ProjectUpdate,
 )
+from app.services.locks import project_lock_manager
 from app.services.storage import StorageService
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -131,9 +133,17 @@ async def delete_project(
 ) -> Response:
     """Delete an owned project, cascading all DB rows and removing all local files."""
     pid = project.id
-    await db.delete(project)
-    await db.commit()
-    storage.delete_project_files(pid)
+    async with project_lock_manager.acquire(pid, "project deletion"):
+        try:
+            storage.delete_project_files(pid)
+        except OSError as exc:
+            raise ConflictError(
+                "File cleanup failed. Retry project deletion.",
+                code="PROJECT_DELETE_RETRY",
+                retryable=True,
+            ) from exc
+        await db.delete(project)
+        await db.commit()
     audit_event(
         "project_deleted",
         user_id=current_user.id,
