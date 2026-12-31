@@ -2,9 +2,9 @@ name: Security and Quality CI
 
 on:
   push:
-    branches: [main, dev, "feature/**"]
+    branches: [main, dev, deploy, "feature/**"]
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, deploy]
 
 jobs:
   backend:

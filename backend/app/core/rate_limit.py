@@ -78,19 +78,43 @@ class SlidingWindowRateLimiter:
 rate_limiter = SlidingWindowRateLimiter()
 
 
+def _is_trusted_proxy(peer_ip: str) -> bool:
+    """Return True if peer_ip matches an explicit trusted proxy IP, CIDR, or '*'."""
+    if "*" in settings.trusted_proxies:
+        return True
+    if peer_ip in settings.trusted_proxies:
+        return True
+    try:
+        peer_addr = ipaddress.ip_address(peer_ip)
+    except ValueError:
+        return False
+    for entry in settings.trusted_proxies:
+        if "/" not in entry:
+            continue
+        try:
+            if peer_addr in ipaddress.ip_network(entry, strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def resolve_client_ip(request: Request) -> str:
     """Resolve client IP from X-Forwarded-For right-to-left when behind trusted proxies."""
     peer_ip = request.client.host if request.client else "unknown"
     forwarded_for = request.headers.get("x-forwarded-for")
-    if forwarded_for and peer_ip in settings.trusted_proxies:
-        trusted = set(settings.trusted_proxies)
+    if forwarded_for and _is_trusted_proxy(peer_ip):
         hops = [hop.strip() for hop in forwarded_for.split(",") if hop.strip()]
+        wildcard_proxy = "*" in settings.trusted_proxies
         for hop in reversed(hops):
             try:
                 ipaddress.ip_address(hop)
             except ValueError:
                 return peer_ip
-            if hop not in trusted:
+            if wildcard_proxy:
+                if hop not in settings.trusted_proxies:
+                    return hop
+            elif not _is_trusted_proxy(hop):
                 return hop
     return peer_ip
 

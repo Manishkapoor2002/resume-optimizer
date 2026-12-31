@@ -55,20 +55,20 @@
 1. User edits resume in ResumeRewriteWorkspace (Section 4)
    - Markdown or Structured mode
    - Calls handleSaveVersionMarkdown/handleSaveVersionStructured in ProjectDetail
-   
+
 2. handleSaveVersionMarkdown (ProjectDetail.tsx:563-580):
    - await apiClient.updateVersionContent(project.id, versionId, {mode, markdown_content})
    - setVersions(prev => prev.map(v => v.id === versionId ? updated : v))
    - setSaveMessage("Markdown edits synced...")
-   
+
 3. Backend: rewrite.py update_version_content (lines 263-294)
    - Updates version.structured_json, version.markdown_content
    - Resets approval_status = "draft", approved_at = None
    - db.commit(), db.refresh(version)
    - Returns ResumeVersionResponse.from_orm_record(version)
-   
+
 4. User clicks "Continue to Export" → openSection("export")
-   
+
 5. ExportWorkspace receives versions prop from ProjectDetail state
    - Computes approvedVersions = versions.filter(v => v.approval_status === "approved")
    - defaultVersionId = approvedVersions[0]?.id ?? versions[0]?.id
@@ -153,7 +153,7 @@ ProjectDetail.tsx (activeSection === "resume")
 
 **Approach: Dialog/Modal with Full-Screen Mode**
 - Add "Maximize" button (Lucide `Maximize2` icon) in header next to Save button
-- When clicked, render editor content in a `Dialog` component with `max-w-full max-h-full` 
+- When clicked, render editor content in a `Dialog` component with `max-w-full max-h-full`
 - Preserve ALL existing editing functionality (no duplication)
 - Use existing `draft` state - no new state needed
 - Handle unsaved changes on exit:
@@ -189,7 +189,7 @@ const [isFullscreen, setIsFullscreen] = useState(false);
 
 **State Management & Save Flow**
 - No changes to `draft`/`dirty` state management
-- `onSave` still calls parent `handleSaveParsed` 
+- `onSave` still calls parent `handleSaveParsed`
 - Full-screen close handler:
   ```tsx
   const handleCloseFullscreen = () => {
@@ -301,7 +301,7 @@ gemini_rewrite_model: str = "gemini-3-flash-preview"
 
 **Key Differences to Handle**:
 1. **SDK**: Need OpenAI-compatible client (httpx + OpenAI SDK or custom)
-2. **Structured Output**: Use `response_format={"type": "json_schema", "json_schema": {...}}` 
+2. **Structured Output**: Use `response_format={"type": "json_schema", "json_schema": {...}}`
 3. **Error Codes**: Different error code mappings
 4. **Model Names**: `nvidia/nemotron-3-ultra` vs `gemini-*`
 5. **Authentication**: Different API key format/validation
@@ -337,10 +337,10 @@ class AIProvider(ABC):
         expect_json: bool,
         response_schema: type[BaseModel] | None,
     ) -> AICompletionResult: ...
-    
+
     @abstractmethod
     async def test_connection(self, model: str) -> AICompletionResult: ...
-    
+
     @property
     @abstractmethod
     def provider_name(self) -> str: ...
@@ -643,7 +643,7 @@ async def update_version_content(...):
 
 **Critical Observation**: The backend correctly resets `approval_status` to "draft" on edit. The frontend correctly updates local state. The issue is likely **timing** - if user navigates before React processes the state update, ExportWorkspace receives stale `versions` prop.
 
-**Fix Priority**: 
+**Fix Priority**:
 1. Prevent navigation during `rewriteBusy` (immediate)
 2. Ensure `ExportWorkspace` `useEffect` has correct deps (verify)
 3. Auto-select latest-edited version as fallback (UX improvement)

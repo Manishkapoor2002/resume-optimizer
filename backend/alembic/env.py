@@ -6,10 +6,10 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import async_engine_from_config
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import settings
-from app.db.database import _ensure_sqlite_parent_dir
+from app.db.database import _ensure_sqlite_parent_dir, normalize_async_database_url
 from app.db.models import Base
 
 config = context.config
@@ -27,13 +27,13 @@ def get_url() -> str:
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
-    url = get_url()
+    normalized_url, _connect_args, is_sqlite = normalize_async_database_url(get_url())
     context.configure(
-        url=url,
+        url=normalized_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
-        render_as_batch=url.startswith("sqlite"),
+        render_as_batch=is_sqlite,
     )
 
     with context.begin_transaction():
@@ -42,11 +42,10 @@ def run_migrations_offline() -> None:
 
 def do_run_migrations(connection: Connection) -> None:
     """Execute migrations within a synchronous connection callback."""
-    url = str(connection.engine.url)
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
-        render_as_batch=url.startswith("sqlite"),
+        render_as_batch=connection.dialect.name == "sqlite",
     )
 
     with context.begin_transaction():
@@ -55,16 +54,14 @@ def do_run_migrations(connection: Connection) -> None:
 
 async def run_async_migrations() -> None:
     """Run migrations in 'online' mode using an AsyncEngine."""
-    url = get_url()
-    _ensure_sqlite_parent_dir(url)
+    normalized_url, connect_args, is_sqlite = normalize_async_database_url(get_url())
+    if is_sqlite:
+        _ensure_sqlite_parent_dir(normalized_url)
 
-    section = config.get_section(config.config_ini_section, {})
-    section["sqlalchemy.url"] = url
-
-    connectable = async_engine_from_config(
-        section,
-        prefix="sqlalchemy.",
+    connectable = create_async_engine(
+        normalized_url,
         poolclass=pool.NullPool,
+        connect_args=connect_args,
     )
 
     async with connectable.connect() as connection:

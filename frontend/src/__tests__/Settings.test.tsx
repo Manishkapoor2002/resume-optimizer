@@ -262,4 +262,157 @@ describe("Settings", () => {
     expect(screen.getByText("Task Model Registry")).toBeInTheDocument();
     expect(screen.getByText("gemini-4-hydrogen")).toBeInTheDocument();
   });
+
+  it("saves and removes a user's personal Gemini API key without exposing it", async () => {
+    const user = userEvent.setup();
+    const onRefreshHealth = vi.fn().mockResolvedValue(undefined);
+
+    vi.spyOn(apiClient, "getModelRegistry").mockResolvedValue({
+      api_key_configured: false,
+      user_api_key_configured: false,
+      user_api_key_hint: null,
+      server_api_key_configured: false,
+      active_key_source: "none",
+      provider: "google-gemini",
+      default_model: "gemini-3.5-flash-lite",
+      timeout_seconds: 60,
+      max_retries: 3,
+      tasks: [],
+    });
+    const saveSpy = vi.spyOn(apiClient, "saveGeminiKey").mockResolvedValue({
+      api_key_configured: true,
+      user_api_key_configured: true,
+      user_api_key_hint: "...WXYZ",
+      server_api_key_configured: false,
+      active_key_source: "user",
+      provider: "google-gemini",
+      default_model: "gemini-3.5-flash-lite",
+      timeout_seconds: 60,
+      max_retries: 3,
+      tasks: [],
+    });
+    const deleteSpy = vi.spyOn(apiClient, "deleteGeminiKey").mockResolvedValue({
+      api_key_configured: false,
+      user_api_key_configured: false,
+      user_api_key_hint: null,
+      server_api_key_configured: false,
+      active_key_source: "none",
+      provider: "google-gemini",
+      default_model: "gemini-3.5-flash-lite",
+      timeout_seconds: 60,
+      max_retries: 3,
+      tasks: [],
+    });
+
+    render(
+      <MemoryRouter>
+        <Settings health={sampleHealth} onRefreshHealth={onRefreshHealth} />
+      </MemoryRouter>
+    );
+
+    const keyInput = await screen.findByLabelText(/Personal Gemini API Key/i);
+    await user.type(keyInput, "AIzaSyPrivateKeyValueWXYZ");
+    await user.click(screen.getAllByRole("button", { name: /Save Personal Key/i })[0]);
+
+    expect(saveSpy).toHaveBeenCalledWith("AIzaSyPrivateKeyValueWXYZ");
+    expect(await screen.findByText(/encrypted and activated for your account/i)).toBeInTheDocument();
+    expect((keyInput as HTMLInputElement).value).toBe("");
+
+    await user.click(screen.getByRole("button", { name: /Remove Key/i }));
+    expect(deleteSpy).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/Personal Gemini API key removed/i)).toBeInTheDocument();
+  });
+
+  it("hides admin system capabilities and model registry from standard users", async () => {
+    vi.spyOn(apiClient, "getModelRegistry").mockResolvedValue({
+      is_admin_view: false,
+      api_key_configured: true,
+      user_api_key_configured: false,
+      active_key_source: "server",
+      provider: "google-gemini",
+      default_model: null,
+      timeout_seconds: null,
+      max_retries: null,
+      tasks: [],
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthContext.Provider
+          value={{
+            user: {
+              id: "u1",
+              email: "user@example.com",
+              full_name: "Normal User",
+              role: "user",
+              is_active: true,
+              created_at: "2026-12-07T00:00:00Z",
+            },
+            loading: false,
+            isAuthenticated: true,
+            login: vi.fn(),
+            register: vi.fn(),
+            logout: vi.fn(),
+            refreshUser: vi.fn(),
+          }}
+        >
+          <Settings health={sampleHealth} onRefreshHealth={vi.fn().mockResolvedValue(undefined)} />
+        </AuthContext.Provider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Standard Account")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Personal Gemini API Key/i)).toBeInTheDocument();
+    expect(screen.queryByText("Local System Capabilities")).not.toBeInTheDocument();
+    expect(screen.queryByText("Task Model Registry")).not.toBeInTheDocument();
+  });
+
+  it("shows system capabilities and model registry to admin users", async () => {
+    vi.spyOn(apiClient, "getModelRegistry").mockResolvedValue({
+      is_admin_view: true,
+      api_key_configured: true,
+      provider: "google-gemini",
+      default_model: "gemini-3.5-flash-lite",
+      timeout_seconds: 60,
+      max_retries: 3,
+      tasks: [
+        {
+          task: "analysis",
+          model: "gemini-4-hydrogen",
+          is_override: true,
+          temperature: 1.0,
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthContext.Provider
+          value={{
+            user: {
+              id: "a1",
+              email: "admin@example.com",
+              full_name: "Admin User",
+              role: "admin",
+              is_active: true,
+              created_at: "2026-12-07T00:00:00Z",
+            },
+            loading: false,
+            isAuthenticated: true,
+            login: vi.fn(),
+            register: vi.fn(),
+            logout: vi.fn(),
+            refreshUser: vi.fn(),
+          }}
+        >
+          <Settings health={sampleHealth} onRefreshHealth={vi.fn().mockResolvedValue(undefined)} />
+        </AuthContext.Provider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Administrator")).toBeInTheDocument();
+    expect(screen.getByText("Local System Capabilities")).toBeInTheDocument();
+    expect(screen.getByText("Task Model Registry")).toBeInTheDocument();
+    expect(screen.getByText("gemini-4-hydrogen")).toBeInTheDocument();
+  });
 });

@@ -1,0 +1,49 @@
+# Render Blueprint for Resume Optimizer Backend (Free Tier)
+# Connects to an external free-forever Neon Serverless PostgreSQL database
+# so your data does not expire after 30 days.
+
+services:
+  - type: web
+    name: resume-optimizer-api
+    runtime: docker
+    plan: free
+    branch: deploy
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: AUTH_SECRET_KEY
+        generateValue: true
+      - key: SESSION_COOKIE_SAMESITE
+        value: none
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: TRUSTED_PROXIES
+        value: '["*"]'
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: GEMINI_DEFAULT_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_EXTRACTION_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_ANALYSIS_MODEL
+        value: gemini-3-flash-preview
+      - key: GEMINI_SCORING_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_EVALUATION_MODEL
+        value: gemini-3-flash-preview
+      - key: GEMINI_FEEDBACK_MODEL
+        value: gemini-3-flash-preview
+      - key: GEMINI_REWRITE_MODEL
+        value: gemini-3-flash-preview
+      - key: GEMINI_JD_MATCHING_MODEL
+        value: gemini-3-flash-preview
