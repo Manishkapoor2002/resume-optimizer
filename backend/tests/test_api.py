@@ -98,7 +98,7 @@ async def test_settings_models_and_gemini_test_endpoint(
     models_resp = await api_client.get("/api/v1/settings/models")
     assert models_resp.status_code == 200
     models_data = models_resp.json()
-    assert models_data["provider"] == "google-gemini"
+    assert models_data["provider"] == "gemini"
     assert models_data["is_admin_view"] is False
     assert models_data["tasks"] == []
     assert models_data["default_model"] is None

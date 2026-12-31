@@ -1,7 +1,7 @@
 """add_user_gemini_api_key
 
 Revision ID: e7a1c3f5b2d4
-Revises: d4f8a2b1c9e0
+Revises: c2e4f1a98b10
 Create Date: 2026-12-07 13:05:00.000000
 """
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "e7a1c3f5b2d4"
-down_revision: str | Sequence[str] | None = "d4f8a2b1c9e0"
+down_revision: str | Sequence[str] | None = "c2e4f1a98b10"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -102,9 +102,7 @@ def test_markdown_structured_round_trip_and_validation_errors() -> None:
     assert round_tripped.achievements == ["Published open-source async cache library."]
 
     # Verify mixed input date notations normalize uniformly
-    mixed_md = md.replace("Jan 2022 \u2013 Present", "01/2022 - Present").replace(
-        "2024", "May '24"
-    )
+    mixed_md = md.replace("Jan 2022 \u2013 Present", "01/2022 - Present").replace("2024", "May '24")
     mixed_parsed = markdown_to_structured(mixed_md)
     assert mixed_parsed.experience[0].start_date == "Jan 2022"
     assert mixed_parsed.certifications[0].date == "May 2024"
@@ -229,6 +227,14 @@ async def test_rewrite_sync_section_regen_restore_and_approval_gate(
     )
     transport_app = api_client._transport.app  # type: ignore[attr-defined]
     transport_app.dependency_overrides[get_ai_router] = lambda: mock_router
+
+    # Confirm the facts used by the mock rewrite before generation.
+    verified = dict(rewrite_payload["structured_json"])
+    verified["contact"] = {"full_name": "Jane Doe", "email": "jane@example.com"}
+    verified_response = await api_client.put(
+        f"/api/v1/projects/{project_id}/resume/parsed", json={"parsed_json": verified}
+    )
+    assert verified_response.status_code == 200
 
     # 1. Generate v1 (general resume)
     gen_resp = await api_client.post(

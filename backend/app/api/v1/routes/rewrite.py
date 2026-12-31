@@ -164,7 +164,7 @@ async def generate_rewritten_resume(
     analysis_row = (
         await db.execute(
             select(ResumeAnalysis)
-            .where(ResumeAnalysis.project_id == project.id)
+            .where(ResumeAnalysis.project_id == project.id, ResumeAnalysis.is_stale.is_(False))
             .order_by(ResumeAnalysis.created_at.desc())
             .limit(1)
         )
@@ -175,6 +175,7 @@ async def generate_rewritten_resume(
             .where(
                 ResumeScore.project_id == project.id,
                 ResumeScore.evaluation_target == "original",
+                ResumeScore.is_stale.is_(False),
             )
             .order_by(ResumeScore.created_at.desc())
             .limit(1)
@@ -269,29 +270,30 @@ async def update_version_content(
     db: AsyncSession = Depends(get_db),
 ) -> ResumeVersionResponse:
     """Save edits in structured or Markdown mode, syncing both and resetting approval."""
-    version = await _get_version_or_404(project.id, version_id, db)
-    current_structured = ParsedResume.model_validate(version.structured_json)
+    async with project_lock_manager.acquire(project.id, "version editing"):
+        version = await _get_version_or_404(project.id, version_id, db)
+        current_structured = ParsedResume.model_validate(version.structured_json)
 
-    if payload.mode == "structured":
-        assert payload.structured_json is not None
-        synced_structured = payload.structured_json
-        synced_markdown = structured_to_markdown(synced_structured)
-    else:
-        assert payload.markdown_content is not None
-        synced_structured = markdown_to_structured(
-            payload.markdown_content,
-            fallback_contact=current_structured.contact,
-        )
-        synced_markdown = payload.markdown_content.rstrip() + "\n"
+        if payload.mode == "structured":
+            assert payload.structured_json is not None
+            synced_structured = payload.structured_json
+            synced_markdown = structured_to_markdown(synced_structured)
+        else:
+            assert payload.markdown_content is not None
+            synced_structured = markdown_to_structured(
+                payload.markdown_content,
+                fallback_contact=current_structured.contact,
+            )
+            synced_markdown = payload.markdown_content.rstrip() + "\n"
 
-    version.structured_json = synced_structured.model_dump()
-    version.markdown_content = synced_markdown
-    version.approval_status = "draft"
-    version.approved_at = None
+        version.structured_json = synced_structured.model_dump()
+        version.markdown_content = synced_markdown
+        version.approval_status = "draft"
+        version.approved_at = None
 
-    await db.commit()
-    await db.refresh(version)
-    return ResumeVersionResponse.from_orm_record(version)
+        await db.commit()
+        await db.refresh(version)
+        return ResumeVersionResponse.from_orm_record(version)
 
 
 @router.post(
@@ -364,24 +366,25 @@ async def restore_version(
     db: AsyncSession = Depends(get_db),
 ) -> ResumeVersionResponse:
     """Restore an earlier resume version as a new draft version."""
-    source = await _get_version_or_404(project.id, version_id, db)
-    ver_num = await _next_version_number(project.id, db)
+    async with project_lock_manager.acquire(project.id, "version restoration"):
+        source = await _get_version_or_404(project.id, version_id, db)
+        ver_num = await _next_version_number(project.id, db)
 
-    restored = ResumeVersion(
-        project_id=project.id,
-        job_description_id=source.job_description_id,
-        parent_version_id=source.id,
-        version_number=ver_num,
-        structured_json=source.structured_json,
-        markdown_content=source.markdown_content,
-        change_summary_json=source.change_summary_json,
-        approval_status="draft",
-        approved_at=None,
-    )
-    db.add(restored)
-    await db.commit()
-    await db.refresh(restored)
-    return ResumeVersionResponse.from_orm_record(restored)
+        restored = ResumeVersion(
+            project_id=project.id,
+            job_description_id=source.job_description_id,
+            parent_version_id=source.id,
+            version_number=ver_num,
+            structured_json=source.structured_json,
+            markdown_content=source.markdown_content,
+            change_summary_json=source.change_summary_json,
+            approval_status="draft",
+            approved_at=None,
+        )
+        db.add(restored)
+        await db.commit()
+        await db.refresh(restored)
+        return ResumeVersionResponse.from_orm_record(restored)
 
 
 @router.post("/{version_id}/approve", response_model=ResumeVersionResponse)

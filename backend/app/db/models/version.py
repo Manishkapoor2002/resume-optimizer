@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.models.base import Base, UUIDTimestampMixin
@@ -19,6 +19,7 @@ class ResumeVersion(UUIDTimestampMixin, Base):
     """Phase 7 rewritten resume version (general or job-specific)."""
 
     __tablename__ = "resume_versions"
+    __table_args__ = (UniqueConstraint("project_id", "version_number", name="uq_project_version"),)
 
     project_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("resume_projects.id", ondelete="CASCADE"), nullable=False, index=True

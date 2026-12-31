@@ -1,3 +1,5 @@
+> Provider contract update (2026-12-31): Gemini and NVIDIA Nemotron are supported through the centralized AI router. References below to OpenRouter and OPENROUTER_* describe the original design and are superseded by [the current provider contract](PROVIDER-CONTRACT.md).
+
 # 05-FEEDBACK-AND-QUESTIONING.md — Phase 5: Interactive Resume Consultant
 
 ## Objective

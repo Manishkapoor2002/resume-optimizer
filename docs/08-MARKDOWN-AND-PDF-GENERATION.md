@@ -67,3 +67,7 @@ Provide:
 - Generated PDF passes `PDFQualityReport` checks (selectable text, >= 95% content recall, embedded fonts, zero out-of-bounds/overlapping blocks).
 - Both `.pdf` and `.md` downloads work reliably via validated API endpoints.
 - Generated files persist locally under `storage/projects/{project_id}/exports/`.
+
+## Export consistency repair
+
+New exports persist immutable `structured_snapshot` and `markdown_snapshot` fields. Downloads tied to an export use those snapshots; direct version downloads continue using current edits. Migration backfills existing exports from their linked versions, so it cannot recover edits overwritten before migration. Generation and edits share the project lock, including the approval check.

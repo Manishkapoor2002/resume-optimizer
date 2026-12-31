@@ -71,8 +71,8 @@ from app.schemas.score import (
     ResumeScoreResponse,
 )
 from app.schemas.settings import (
-    GeminiTestRequest,
-    GeminiTestResponse,
+    AIProviderTestRequest,
+    AIProviderTestResponse,
     ModelRegistryResponse,
     TaskModelInfo,
 )
@@ -87,6 +87,8 @@ from app.schemas.version import (
 )
 
 __all__ = [
+    "AIProviderTestRequest",
+    "AIProviderTestResponse",
     "AIUsageLogResponse",
     "AuthSessionResponse",
     "CategoryComparisonItem",
@@ -103,8 +105,6 @@ __all__ = [
     "FinalEvaluationListResponse",
     "FinalEvaluationRequest",
     "GeminiStatus",
-    "GeminiTestRequest",
-    "GeminiTestResponse",
     "GenerateExportRequest",
     "GenerateQuestionsRequest",
     "GenerateRewriteRequest",

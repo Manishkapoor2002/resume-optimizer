@@ -276,9 +276,7 @@ async def test_generate_pdf_qa_across_templates_sizes_and_downloads(
     assert "attachment" in pdf_resp.headers["content-disposition"]
     assert pdf_resp.content.startswith(b"%PDF-")
 
-    md_resp = await api_client.get(
-        f"/api/v1/projects/{project.id}/exports/{target_id}/markdown"
-    )
+    md_resp = await api_client.get(f"/api/v1/projects/{project.id}/exports/{target_id}/markdown")
     assert md_resp.status_code == 200
     assert "text/markdown" in md_resp.headers["content-type"]
     assert "# Jane Doe" in md_resp.text
@@ -292,10 +290,16 @@ async def test_generate_pdf_qa_across_templates_sizes_and_downloads(
     assert "## Skills" in ver_md_resp.text
     assert "## Work Experience" in ver_md_resp.text
 
+    # Editing the live version must not change historical export downloads.
+    version.markdown_content = "# Changed after export\n"
+    version.structured_json = {"contact": {"full_name": "Changed after export"}}
+    await test_db_session.commit()
+    frozen_md = await api_client.get(f"/api/v1/projects/{project.id}/exports/{target_id}/markdown")
+    assert "# Jane Doe" in frozen_md.text
+    assert "Changed after export" not in frozen_md.text
+
     # Verify text-based single-column DOCX export (Rule 5)
-    docx_resp = await api_client.get(
-        f"/api/v1/projects/{project.id}/exports/{target_id}/docx"
-    )
+    docx_resp = await api_client.get(f"/api/v1/projects/{project.id}/exports/{target_id}/docx")
     assert docx_resp.status_code == 200
     assert "wordprocessingml.document" in docx_resp.headers["content-type"]
     docx_doc = DocxDocument(BytesIO(docx_resp.content))

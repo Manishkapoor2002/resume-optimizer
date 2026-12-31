@@ -1,11 +1,13 @@
 """Phase 9 final PDF evaluation service reusing Phase 2, 3, 4, 6, and 8 engines."""
 
 import asyncio
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NotFoundError
+from app.core.errors import ConflictError, NotFoundError
+from app.core.security import safe_resolve_within
 from app.db.models.analysis import ResumeAnalysis
 from app.db.models.base import WorkflowStage
 from app.db.models.generated import GeneratedDocument
@@ -29,7 +31,7 @@ from app.services.ai.model_config import AITask
 from app.services.ai.router import AIRouter
 from app.services.documents.extractor import ExtractionResult, extract_document_text
 from app.services.job_matcher import match_resume_to_jd
-from app.services.pdf_generator import ensure_export_pdf_file
+from app.services.pdf_qa import compute_word_recall
 from app.services.resume_analyzer import compute_deterministic_signals
 from app.services.resume_scoring import score_resume
 from app.services.storage import StorageService
@@ -129,9 +131,7 @@ def to_final_evaluation_item(record: ResumeScore) -> FinalEvaluationItem:
         jd_align = None
         version_number = None
 
-    overall_delta = (
-        (record.overall_score - orig_overall) if orig_overall is not None else None
-    )
+    overall_delta = (record.overall_score - orig_overall) if orig_overall is not None else None
     return FinalEvaluationItem(
         id=record.id,
         project_id=record.project_id,
@@ -162,23 +162,22 @@ async def evaluate_final_export(
 ) -> FinalEvaluationItem:
     """Extract text from generated PDF, re-score via Phase 4 engine, and persist delta."""
     exports_dir = storage.get_exports_dir(project.id)
-    safe_pdf_path = await asyncio.to_thread(
-        ensure_export_pdf_file,
-        exports_dir=exports_dir,
-        pdf_path=export_record.pdf_path,
-        structured_json=version.structured_json,
-        template_id=export_record.template_id,
-        page_size=export_record.page_size,
-        ats_mode=export_record.ats_mode,
-    )
-    if safe_pdf_path is None or not safe_pdf_path.exists():
+    safe_pdf_path = safe_resolve_within(exports_dir, Path(export_record.pdf_path).name)
+    if not safe_pdf_path.exists():
         raise NotFoundError(
             "Generated PDF artifact was not found on disk.",
             code="EXPORT_FILE_MISSING",
         )
 
     extraction = await asyncio.to_thread(extract_document_text, safe_pdf_path, ".pdf")
-    version_parsed = ParsedResume.model_validate(version.structured_json)
+    version_parsed = ParsedResume.model_validate(
+        export_record.structured_snapshot or version.structured_json
+    )
+    if compute_word_recall(version_parsed, extraction.text) < 0.95:
+        raise ConflictError(
+            "PDF content is incomplete. Regenerate the export before evaluation.",
+            code="EXPORT_CONTENT_INCOMPLETE",
+        )
     signals = compute_deterministic_signals(version_parsed, extraction.text)
 
     analysis_report = (

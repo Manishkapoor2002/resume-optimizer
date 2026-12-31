@@ -1,3 +1,5 @@
+> Provider contract update (2026-12-31): Gemini and NVIDIA Nemotron are supported through the centralized AI router. References below to OpenRouter and OPENROUTER_* describe the original design and are superseded by [the current provider contract](PROVIDER-CONTRACT.md).
+
 # 09-FINAL-EVALUATION.md — Phase 9: Final Resume Quality Assurance
 
 ## Objective
@@ -65,3 +67,7 @@ If critical weaknesses or PDF layout issues remain:
 - PDF formatting diagnostics are separated from content issues.
 - Optional JD alignment delta is computed when a JD is linked.
 - Final evaluations persist in SQLite and support multi-cycle re-entry back to Phase 7/8.
+
+## Evaluation consistency repair
+
+Use the export's frozen structured snapshot instead of a subsequently edited version. Extract the actual PDF and reject evaluation with `EXPORT_CONTENT_INCOMPLETE` when source-word recall is below 95%. Only non-stale original scores can be comparison baselines; otherwise return a final score without an original score or delta. The existing rubric and weights remain unchanged.

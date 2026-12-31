@@ -5,7 +5,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
-import { useAuthenticatedMediaUrl } from "@/lib/useAuthenticatedMediaUrl";
 import type { ResumeDocument } from "@/types/api";
 
 interface ResumePreviewPaneProps {
@@ -16,7 +15,6 @@ interface ResumePreviewPaneProps {
 export function ResumePreviewPane({ projectId, document }: ResumePreviewPaneProps) {
   const isPdf = document.mime_type === "application/pdf";
   const previewUrl = apiClient.getResumePreviewUrl(projectId);
-  const resolvedPdfUrl = useAuthenticatedMediaUrl(previewUrl, isPdf);
   const [textPreview, setTextPreview] = React.useState<string>(document.extracted_text ?? "");
   const [fullscreenOpen, setFullscreenOpen] = React.useState(false);
 
@@ -51,7 +49,6 @@ export function ResumePreviewPane({ projectId, document }: ResumePreviewPaneProp
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={!resolvedPdfUrl}
                 onClick={() => setFullscreenOpen(true)}
                 className="h-7 rounded-full px-2.5 text-[11px]"
               >
@@ -73,26 +70,20 @@ export function ResumePreviewPane({ projectId, document }: ResumePreviewPaneProp
         ) : null}
 
         {isPdf ? (
-          resolvedPdfUrl ? (
-            <>
-              <iframe
-                title="Uploaded Resume PDF Preview"
-                src={resolvedPdfUrl}
-                className="h-[640px] w-full rounded-2xl border border-border/70 bg-white/50 dark:bg-black/20"
-              />
-              <PdfViewerModal
-                open={fullscreenOpen}
-                onClose={() => setFullscreenOpen(false)}
-                title={document.original_filename}
-                subtitle={`${(document.file_size_bytes / 1024).toFixed(1)} KB • ${meta?.page_count ?? 1} page(s)`}
-                pdfUrl={resolvedPdfUrl}
-              />
-            </>
-          ) : (
-            <div className="glass-subtle flex h-[640px] items-center justify-center rounded-2xl text-xs text-muted-foreground">
-              Loading PDF preview...
-            </div>
-          )
+          <>
+            <iframe
+              title="Uploaded Resume PDF Preview"
+              src={previewUrl}
+              className="h-[640px] w-full rounded-2xl border border-border/70 bg-white/50 dark:bg-black/20"
+            />
+            <PdfViewerModal
+              open={fullscreenOpen}
+              onClose={() => setFullscreenOpen(false)}
+              title={document.original_filename}
+              subtitle={`${(document.file_size_bytes / 1024).toFixed(1)} KB • ${meta?.page_count ?? 1} page(s)`}
+              pdfUrl={previewUrl}
+            />
+          </>
         ) : (
           <pre className="glass-subtle h-[640px] overflow-auto whitespace-pre-wrap rounded-2xl p-4 font-mono text-xs leading-relaxed text-foreground">
             {textPreview}
