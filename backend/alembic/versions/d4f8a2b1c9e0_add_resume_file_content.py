@@ -17,8 +17,11 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table("resume_documents", schema=None) as batch_op:
-        batch_op.add_column(sa.Column("file_content", sa.LargeBinary(), nullable=True))
+    inspector = sa.inspect(op.get_bind())
+    columns = {column["name"] for column in inspector.get_columns("resume_documents")}
+    if "file_content" not in columns:
+        with op.batch_alter_table("resume_documents", schema=None) as batch_op:
+            batch_op.add_column(sa.Column("file_content", sa.LargeBinary(), nullable=True))
 
 
 def downgrade() -> None:
