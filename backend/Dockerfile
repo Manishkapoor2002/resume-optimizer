@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libcairo2 \
     libgdk-pixbuf-2.0-0 \
     libffi8 \
+    fontconfig \
     shared-mime-info \
     tesseract-ocr \
     && rm -rf /var/lib/apt/lists/*
